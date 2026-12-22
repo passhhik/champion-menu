@@ -2,10 +2,11 @@
 import {useState,useRef,useEffect,useLayoutEffect} from "react";
 import {
   Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Sunrise,Sun,Check,
-  Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,Layers,FileSpreadsheet,
+  Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,History,FileSpreadsheet,
   X,Trash2,SquarePen,Paperclip,FileText,Image as ImageIcon,
   Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search
 } from "lucide-react";
+import {cleanPortion,normalizePortions} from "../lib/portions.js";
 import initial from "./example.js";
 import {renderMenu} from "../lib/menu-render.js";
 import {makeFiles,makeDraft} from "../lib/exports.js";
@@ -26,7 +27,7 @@ function validation(model,ids){
     if(!count(m))return labels[id]+". Добавьте хотя бы одно блюдо.";
     for(const s of m.sections)for(const item of s.items){
       if(!item.title.trim())return labels[id]+". В разделе «"+s.title+"» есть блюдо без названия.";
-      if(item.rows.some(r=>!monetary(r.price)||!r.weight.trim()))return "Проверьте цену и выход у позиции «"+item.title+"».";
+      if(item.rows.some(r=>!monetary(r.price)||!r.weight.trim()))return "Проверьте цену и порцию у позиции «"+item.title+"».";
     }
   }
 }
@@ -60,7 +61,7 @@ function EntryEditor({params,menus,close,save}){
   function submit(e){
     e.preventDefault();
     if(!item.title.trim()) return setProblem("Введите название блюда.");
-    if(item.rows.some(r=>!monetary(r.price)||!r.weight.trim()))return setProblem("Укажите выход и числовую цену для каждой порции.");
+    if(item.rows.some(r=>!monetary(r.price)||!r.weight.trim()))return setProblem("Укажите размер порции и цену числом.");
     save({...item,title:item.title.trim(),sub:item.sub.trim()},section);
   }
   return <Dialog title={params.item?"Изменить позицию":"Добавить позицию"} close={close}>
@@ -69,7 +70,7 @@ function EntryEditor({params,menus,close,save}){
       <label>Название<textarea required autoFocus value={item.title} maxLength={220} onChange={e=>setItem({...item,title:e.target.value})}/></label>
       <label>Описание<textarea placeholder="Состав или способ приготовления" maxLength={320} value={item.sub} onChange={e=>setItem({...item,sub:e.target.value})}/></label>
       {item.rows.map((r,i)=><div className="variant" key={i}>
-        <label>Выход<input placeholder="200 г" required maxLength={32} value={r.weight} onChange={e=>change(i,"weight",e.target.value)}/></label>
+        <label>Порция<input placeholder="200 г" required maxLength={32} value={r.weight} onChange={e=>change(i,"weight",portionValue(e))}/></label>
         <label>Цена, ₽<input placeholder="150" required maxLength={14} inputMode="decimal" value={r.price} onChange={e=>change(i,"price",e.target.value)}/></label>
         {item.rows.length>1&&<IconButton title="Удалить порцию" onClick={()=>setItem({...item,rows:item.rows.filter((_,n)=>n!==i)})}><Trash2/></IconButton>}
       </div>)}
@@ -80,15 +81,42 @@ function EntryEditor({params,menus,close,save}){
   </Dialog>;
 }
 
+function ThemeSwitch({theme,change}){
+  const holiday=theme==="holiday";
+  return <div className="theme-switch">
+    <button type="button" tabIndex={-1} className={holiday?"":"chosen"} onClick={()=>{if(holiday) change("regular")}}>Обычное</button>
+    <button type="button" role="switch" aria-checked={holiday} aria-label="Новогоднее оформление" className="theme-track"
+      title={holiday?"Включить обычное оформление":"Включить новогоднее оформление"}
+      onClick={()=>change(holiday?"regular":"holiday")}><span/></button>
+    <button type="button" tabIndex={-1} className={holiday?"chosen":""} onClick={()=>{if(!holiday) change("holiday")}}><Snowflake/>Новогоднее</button>
+  </div>
+}
+
+function SaveState({state,at,retry}){
+  const title=state==="failed"?"Не удалось сохранить изменения. Проверьте свободное место и разрешение на хранение данных.":state==="saving"?"Сохраняем изменения…":"Сохранено на этом устройстве"+(at?" в "+at:"");
+  return state==="failed"?<button className="save-failed" title={title} onClick={retry}><AlertCircle/>Не сохранено · Повторить</button>:
+    <span className={"save-indicator "+state} role="status" aria-label={title} tabIndex={0} data-tip={title}>
+      {state==="saving"?<LoaderCircle className="spinner"/>:<CircleCheck/>}
+    </span>
+}
+
+function portionValue(e) {
+  const value=e.target.value;
+  if(e.nativeEvent?.data==="." && /\d\.$/.test(value))return cleanPortion(value.slice(0,-1))+",";
+  return cleanPortion(value);
+}
+
 function Welcome({open,reading,theme,setTheme}){
   const tray=useRef(null);
   const [failed,setFailed]=useState(false);
+  const [loading,setLoading]=useState(true);
   useEffect(()=>{
     let cancelled=false;
+    setFailed(false);setLoading(true);
     Promise.all(["lunch","breakfast"].map(k=>renderMenu(initial.menus[k],k,initial.date,theme,1.7))).then(pages=>{
       if(cancelled)return;
       tray.current.replaceChildren(...pages.map(p=>p.canvas));
-    }).catch(()=>{if(!cancelled)setFailed(true)});
+    }).catch(()=>{if(!cancelled)setFailed(true)}).finally(()=>{if(!cancelled)setLoading(false)});
     return ()=>{cancelled=true};
   },[theme]);
   return <section className="welcome">
@@ -96,23 +124,24 @@ function Welcome({open,reading,theme,setTheme}){
       <div className="intro-inner">
         <h2>Меню на день</h2>
         <p>Загрузите расчёт из Excel. Проверьте блюда и цены, затем сохраните готовое меню в PDF или JPG.</p>
-        <button className="upload-card" onClick={open} disabled={reading}>
-          <span className="xlsx"><FileSpreadsheet/></span>
+        <button className="upload-card" aria-busy={reading} onClick={open} disabled={reading}>
+          <span className="xlsx">{reading?<LoaderCircle className="spinner"/>:<FileSpreadsheet/>}</span>
           <strong>{reading?"Читаю файл…":"Перетащите файл Excel сюда"}</strong>
           <span className="subtle">Формат .xlsx, до 12 МБ</span>
-          <span className="btn primary"><Upload/>Выбрать файл</span>
+          <span className="btn primary">{reading?"Обрабатываем меню…":<><Upload/>Выбрать файл</>}</span>
         </button>
         <div className="intro-foot">
           <details><summary>Как подготовить Excel</summary>
-            <p>Можно загрузить один или два листа — «завтраки» и «меню обед». В столбце A укажите выход, в B — название блюда, в C — цену.</p>
+            <p>Можно загрузить один или два листа — «завтраки» и «меню обед». В столбце A укажите порцию, в B — название блюда, в C — цену.</p>
           </details>
         </div>
       </div>
     </div>
     <div className="showcase">
-      <div className="intro-themes">{Object.entries(themes).map(([key,label])=><button key={key} aria-pressed={theme===key} onClick={()=>setTheme(key)}>{key==="regular"?<Layers/>:<Snowflake/>}{label}</button>)}</div>
-      {failed?<div className="muted">Предпросмотр недоступен. Обновите страницу.</div>:
-        <div className="samples" role="img" aria-label="Макеты завтрака и обеда" ref={tray}/>}
+      <div className="intro-themes"><ThemeSwitch theme={theme} change={setTheme}/></div>
+      {failed&&<div className="muted">Предпросмотр недоступен. Обновите страницу.</div>}
+      {loading&&<div className="preview-loading" role="status"><LoaderCircle className="spinner"/>Готовим макеты…</div>}
+      <div className="samples" style={{display:failed?"none":undefined}} role="img" aria-label="Макеты завтрака и обеда" ref={tray}/>
     </div>
   </section>;
 }
@@ -124,7 +153,7 @@ function issuesFor(menu) {
     const add=(field,message)=>problems.push({si,ii,field,message:name+" — "+message});
     if(!item.title.trim())add("name","укажите название");
     item.rows.forEach((r,index)=>{
-      if(!r.weight.trim())add("weight-"+index,"укажите выход");
+      if(!r.weight.trim())add("weight-"+index,"укажите порцию");
       if(!monetary(r.price))add("price-"+index,"проверьте цену");
     });
   }));
@@ -149,9 +178,10 @@ function Output({mode,model,close,notify,locate}){
   const [problem,setProblem]=useState("");
   const [done,setDone]=useState(false);
   const [jpg,setJpg]=useState(null);
+  const [requested,setRequested]=useState([]);
   const types=meals.filter(k=>chosen.includes(k));
   const issueType=types.find(k=>issuesFor(model.menus[k]).length);
-  const warning=validation(model,types);
+  const warning=types.length?validation(model,types):"";
   const stamp=model.date.split("-").reverse().join(".");
   const filename=types.length===1?labels[types[0]]:"Меню";
   const filenames=format==="pdf"?[filename+" "+stamp+".pdf"]:types.map(t=>labels[t]+" "+stamp+".jpg");
@@ -190,15 +220,15 @@ function Output({mode,model,close,notify,locate}){
   const direct=send&&mailURL;
   return <Dialog busy={busy} title={send?direct?"Отправить меню":"Подготовить письмо":"Скачать меню"} close={close}>
     {done?<><p className="success"><Check/>Почтовый сервис принял письмо для press@fcpsr.ru.</p><div className="bottom"><button className="btn primary" onClick={close}>Готово</button></div></>:
-    jpg?<div className="form"><p>Скачайте каждое изображение отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>download(f)} className="btn"><Download/>{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
+    jpg?<div className="form"><p>Скачайте каждое изображение отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
     <div className="form">
-      {model.example&&<p className="notice">Пример с условными данными. Для рабочего меню загрузите свой Excel.</p>}
       {send&&<div className="address"><Mail/>press@fcpsr.ru</div>}
       <div className="muted">{displayDate(model.date)} · {themes[model.theme]} оформление</div>
       <fieldset disabled={busy}><legend>Меню</legend>
         {meals.map(k=><label className="option" key={k}><input type="checkbox" checked={chosen.includes(k)} onChange={e=>setChosen(e.target.checked?[...chosen,k]:chosen.filter(n=>n!==k))}/>{labels[k]}<span>{count(model.menus[k])} поз.</span></label>)}
       </fieldset>
       <fieldset disabled={busy}><legend>Формат</legend><div className="formats">{["pdf","jpg"].map(f=><button aria-pressed={format===f} className={"btn "+(format===f?"picked":"")} key={f} onClick={()=>setFormat(f)}>{f==="pdf"?<FileText/>:<ImageIcon/>}{f.toUpperCase()}{format===f&&<Check/>}</button>)}</div></fieldset>
+      {!chosen.length&&<div role="status" className="notice">Выберите хотя бы один приём пищи.</div>}
       {!!chosen.length&&<small>{filenames.join(" · ")}{chosen.length===2&&format==="pdf"?" · 2 страницы А4":""}</small>}
       {send&&!direct&&<p className="notice">Скачайте письмо с вложением, откройте его в почтовой программе и нажмите «Отправить».</p>}
       {warning?<div className="error" role="alert">{warning} <button className="link" onClick={()=>{close();locate(issueType||types[0])}}>Исправить</button></div>:problem&&<p className="error" role="alert">{problem}</p>}
@@ -206,7 +236,7 @@ function Output({mode,model,close,notify,locate}){
         <button className="btn" disabled={busy} onClick={close}>Отмена</button>
         {direct&&<button className="btn" disabled={busy||!chosen.length||!!warning} onClick={()=>start(true)}>Скачать .eml</button>}
         <button className="btn primary" disabled={busy||!chosen.length||!!warning} onClick={()=>start(send&&!direct)}>
-          {busy?"Подготовка…":send?direct?<><Send/>Отправить</>:<><Paperclip/>Скачать письмо .eml</>:<><Download/>{format==="jpg"&&chosen.length>1?"Подготовить 2 JPG":"Скачать "+format.toUpperCase()}</>}
+          {busy?<><LoaderCircle className="spinner"/>Подготовка…</>:send?direct?<><Send/>Отправить</>:<><Paperclip/>Скачать письмо .eml</>:<><Download/>{format==="jpg"&&chosen.length>1?"Подготовить 2 JPG":"Скачать "+format.toUpperCase()}</>}
         </button>
       </div>
     </div>}
@@ -219,11 +249,14 @@ function Preview({model,meal,change,onPick,selected}){
   const [result,setResult]=useState(null);
   const [problem,setProblem]=useState("");
   const stage=useRef(null),mount=useRef(null);
+  const [waiting,setWaiting]=useState(false);
+  const [attempt,setAttempt]=useState(0);
   const k=zoom||fit;
   const menu=model.menus[meal];
   useEffect(()=>{
     let current=true;
     setProblem("");
+    const show=setTimeout(()=>{if(current)setWaiting(true)},320);
     const timer=setTimeout(async()=>{
       try{
         const page=await renderMenu(menu,meal,model.date,model.theme,2.5);
@@ -233,10 +266,12 @@ function Preview({model,meal,change,onPick,selected}){
       }catch(e){
         if(!current)return;
         setResult(null);mount.current.replaceChildren();setProblem(errorMessage(e));
+      }finally{
+        clearTimeout(show);if(current)setWaiting(false);
       }
     },65);
-    return ()=>{current=false;clearTimeout(timer)};
-  },[menu,meal,model.date,model.theme]);
+    return ()=>{current=false;clearTimeout(timer);clearTimeout(show)};
+  },[menu,meal,model.date,model.theme,attempt]);
   useEffect(()=>{
     const observer=new ResizeObserver(([{contentRect:b}])=>setFit(Math.max(.3,Math.min((b.width-64)/595,(b.height-56)/842,1.55))));
     observer.observe(stage.current);
@@ -255,13 +290,7 @@ function Preview({model,meal,change,onPick,selected}){
   };
   return <section className={"preview"+(full?" full":"")} aria-label="Предпросмотр">
     <div className="preview-tools">
-      <div className="design">
-        {model.theme==="regular"?<Layers/>:<Snowflake/>}
-        <select aria-label="Оформление" value={model.theme} onChange={e=>change(e.target.value)}>
-          {Object.entries(themes).map(([key,text])=><option key={key} value={key}>{text}</option>)}
-        </select>
-        <ChevronDown size={15}/>
-      </div>
+      <ThemeSwitch theme={model.theme} change={change}/>
       <div className="zoom">
         <IconButton title="Уменьшить" disabled={k<=.35} onClick={()=>setZoom(Math.max(.35,k-.1))}><Minus/></IconButton>
         <button className="percentage" onClick={()=>setZoom(0)} title="Вписать в окно">{Math.round(k*100)}%</button>
@@ -271,7 +300,8 @@ function Preview({model,meal,change,onPick,selected}){
       </div>
     </div>
     <div className="stage" ref={stage}>
-      {problem?<p className="render-problem" role="alert">{problem}</p>:null}
+      {waiting&&<div className="preview-loading" role="status"><LoaderCircle className="spinner"/>Обновляем макет…</div>}
+      {problem&&<div className="render-problem" role="alert">{problem}<button className="link" onClick={()=>setAttempt(n=>n+1)}>Повторить</button></div>}
       <div style={{width:k*595,height:k*842,display:problem?"none":undefined}} className="paper" onMouseMove={e=>{e.currentTarget.style.cursor=locate(e)?"pointer":"default"}}
         onClick={e=>{const r=locate(e);if(r){setFull(false);onPick(r.si,r.ii)}}}>
         <div className="print" ref={mount} role="img" aria-label={labels[meal]+" на "+displayDate(model.date)}/>
@@ -292,7 +322,9 @@ export default function Editor(){
   const [modal,setModal]=useState(null);
   const [flash,setFlash]=useState("");
   const [loaded,setLoaded]=useState(false);
-  const [storage,setStorage]=useState(true);
+  const [storage,setStorage]=useState("saved");
+  const [savedTime,setSavedTime]=useState("");
+  const lastWritten=useRef(null);
   const [reading,setReading]=useState(false);
   const [drop,setDrop]=useState(false);
   const [focus,setFocus]=useState("");
@@ -302,21 +334,53 @@ export default function Editor(){
   const upload=useRef(null),datePicker=useRef(null),scroll=useRef(null),lastFlash=useRef(null);
   const menu=model.menus[meal];
   const problems=issuesFor(menu);
-  const notify=s=>{clearTimeout(lastFlash.current);setFlash(s);lastFlash.current=setTimeout(()=>setFlash(""),4400)};
+  const notify=(message,kind="ok")=>{clearTimeout(lastFlash.current);setFlash({message,kind});lastFlash.current=setTimeout(()=>setFlash(""),4400)};
+  function saveDraft(){
+    if(model.example)return;
+    try{
+      const time=new Date();
+      localStorage.setItem(storageKey,JSON.stringify({...model,savedAt:time.toISOString()}));
+      lastWritten.current=model;
+      setSavedTime(time.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}));
+      setStorage("saved");
+    }catch{setStorage("failed")}
+  }
   useEffect(()=>{
     try{
       const draft=JSON.parse(localStorage.getItem(storageKey));
-      if(draft?.menus&&(draft.menus.lunch||draft.menus.breakfast)){
+      if(draft?.menus&&!draft.example&&(draft.menus.lunch||draft.menus.breakfast)){
+        normalizePortions(draft);
+        lastWritten.current=draft;
+        if(draft.savedAt)setSavedTime(new Date(draft.savedAt).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}));
         setModel(draft);setWelcome(false);setRestored(true);setMeal(draft.menus.breakfast?"breakfast":"lunch");
+        setStorage("saved");
       }
-    }catch{setStorage(false)}
+    }catch{setStorage("failed")}
     setLoaded(true);
   },[]);
   useEffect(()=>{
     if(!loaded||model.example)return;
-    try{localStorage.setItem(storageKey,JSON.stringify(model));setStorage(true)}
-    catch{setStorage(false)}
+    if(lastWritten.current===model){setStorage("saved");return}
+    setStorage("saving");
+    const timer=setTimeout(saveDraft,220);
+    function flush(){
+      if(lastWritten.current!==model){clearTimeout(timer);saveDraft()}
+    }
+    function onVisibility(){if(document.hidden)flush()}
+    window.addEventListener("pagehide",flush);
+    document.addEventListener("visibilitychange",onVisibility);
+    return ()=>{
+      clearTimeout(timer);
+      window.removeEventListener("pagehide",flush);
+      document.removeEventListener("visibilitychange",onVisibility);
+    };
   },[model,loaded]);
+  useEffect(()=>{
+    if(storage!=="failed"||model.example)return;
+    const warn=e=>{e.preventDefault();e.returnValue=""};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[storage,model.example]);
   useEffect(()=>{
     function click(e){if(!e.target.closest(".row-actions"))setPopup(null)}
     function esc(e){if(e.key==="Escape")setPopup(null)}
@@ -372,7 +436,9 @@ export default function Editor(){
     if(!model.example)snapshot(next);else{setModel(next);past.current=[];future.current=[]}
     setWelcome(false);setRestored(false);setFind("");setSearching(false);setMeal(next.menus.breakfast?"breakfast":"lunch");
     setCollapsed([]);setModal(null);if(scroll.current)scroll.current.scrollTop=0;
-    notify("Загружено позиций: "+Object.values(next.menus).reduce((n,m)=>n+count(m),0));
+    const total=Object.values(next.menus).reduce((n,m)=>n+count(m),0);
+    const warnings=Object.values(next.menus).some(m=>m.warnings.length||issuesFor(m).length);
+    notify("Загружено "+total+" "+(total%10===1&&total%100!==11?"блюдо":total%10>=2&&total%10<=4&&(total%100<12||total%100>14)?"блюда":"блюд")+(warnings?". Проверьте выделенные позиции.":""),warnings?"warn":"ok");
   }
   async function importFile(f){
     if(!f||reading)return;
@@ -382,7 +448,7 @@ export default function Editor(){
       if(f.size>12*1024*1024)throw Error("Книга больше 12 МБ. Оставьте в ней только листы меню.");
       const {importMenu}=await import("../lib/importer.js");
       const parsed=await importMenu(await f.arrayBuffer());
-      const next={...parsed,theme:model.theme,filename:f.name,example:false};
+      const next=normalizePortions({...parsed,theme:model.theme,filename:f.name,example:false});
       if(!model.example)setModal({kind:"replace",next});
       else accept(next);
     }catch(e){setModal({kind:"error",message:errorMessage(e)})}
@@ -390,7 +456,7 @@ export default function Editor(){
   }
   function forget(){
     try { localStorage.removeItem(storageKey) }
-    catch {notify("Не удалось удалить черновик. Очистите данные сайта в настройках браузера.");return}
+    catch {notify("Не удалось удалить черновик. Очистите данные сайта в настройках браузера.","warn");return}
     past.current=[];future.current=[];typing.current=null;setCollapsed([]);setFind("");setSearching(false);
     setModel(initial);setMeal("breakfast");setRestored(false);setWelcome(true);setModal(null);setFlash("");
   }
@@ -424,12 +490,12 @@ export default function Editor(){
     onDragLeave={e=>{if(!e.relatedTarget)setDrop(false)}}
     onDrop={e=>{if(fileDrag(e)){e.preventDefault();setDrop(false);if(!modal)importFile(e.dataTransfer.files[0])}}}>
     <header className="appbar">
-      <div className="brand"><img width="38" height="38" alt="" src="./favicon.svg"/>Чемпион</div>
+      <div className="brand"><img src="./wordmark.svg" alt="Чемпион"/></div>
       <span className="rule"/><h1>Редактор меню</h1>
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
         {!welcome&&<>
-        <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}><Upload/>{reading?"Читаю файл…":"Загрузить Excel"}</button>
+        <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
         <span className="rule"/>
         <button className="btn" disabled={model.example||reading} title={model.example?"Для письма загрузите свой Excel":undefined} onClick={()=>setModal({kind:"send"})}>{mailURL?<><Send/>Отправить</>:<><Mail/>Подготовить письмо</>}</button>
         <button className="btn primary" disabled={reading} onClick={()=>setModal({kind:"download"})}><Download/>Скачать</button>
@@ -441,7 +507,7 @@ export default function Editor(){
         <div className="edit-head">
           <div className="edit-title">
             <div className="date-box">
-              <button className="date" onClick={()=>{
+              <button className="date" title="Изменить дату меню" onClick={()=>{
                 const input=datePicker.current;
                 try{input.showPicker()}catch{input.focus();input.click()}
               }}><CalendarDays/>{displayDate(model.date)}<ChevronDown size={17}/></button>
@@ -454,17 +520,17 @@ export default function Editor(){
             </div>
           </div>
           <div className="tabs" role="tablist">{Object.keys(labels).filter(k=>model.menus[k]).map(k=><button key={k} role="tab" aria-selected={meal===k} onClick={()=>choose(k)}>
-            {k==="breakfast"?<Sunrise/>:<Sun/>}{labels[k]}<span>{count(model.menus[k])}</span>{issuesFor(model.menus[k]).length>0&&<AlertCircle className="warn-icon" aria-label="Есть ошибки"/>}
+            {k==="breakfast"?<Sunrise/>:<Sun/>}{labels[k]}<span>{count(model.menus[k])}</span>{(issuesFor(model.menus[k]).length>0||model.menus[k].warnings.length>0)&&<AlertCircle className="warn-icon" aria-label="Есть замечания"/>}
           </button>)}</div>
         </div>
         {searching&&<div className="search"><Search/><input ref={searchRef} placeholder={"Найти блюдо · "+labels[meal]} value={find} onChange={e=>{setFind(e.target.value);scroll.current.scrollTop=0}} onKeyDown={e=>{if(e.key==="Escape"){setSearching(false);setFind("")}}}/><IconButton title="Закрыть поиск" onClick={()=>{setSearching(false);setFind("")}}><X/></IconButton></div>}
+        {!model.date&&<button className="issue-banner" onClick={()=>locate(meal)}><CalendarDays/><span>В книге не найдена общая дата</span><strong>Выбрать дату</strong></button>}
         {problems.length>0&&<button className="issue-banner" onClick={()=>locate(meal)}><AlertCircle/><span>{problems[0].message}</span><strong>Исправить{problems.length>1?" ("+problems.length+")":""}</strong></button>}
-        {restored&&<div className="restore"><span>Открыт черновик · {displayDate(model.date)}</span><button onClick={()=>upload.current.click()}>Загрузить новый</button><IconButton title="Скрыть уведомление" onClick={()=>setRestored(false)}><X/></IconButton></div>}
-        {model.example&&<div className="restore demo"><span>Пример с условными данными</span><button onClick={()=>upload.current.click()}>Загрузить свой Excel</button><IconButton title="К началу" onClick={()=>{setWelcome(true);setModel(initial);setSearching(false);setMeal("breakfast");setFind("");setCollapsed([]);past.current=[];future.current=[]}}><X/></IconButton></div>}
-        <div className="cols table-head"><span/> <span>Название блюда</span><span>Выход</span><span>Цена, ₽</span></div>
+        {restored&&<div className="restore"><History/><span>Восстановлен черновик{model.date?" за "+displayDate(model.date):""}</span><button onClick={()=>upload.current.click()}>Загрузить новый</button><IconButton title="Скрыть уведомление" onClick={()=>setRestored(false)}><X/></IconButton></div>}
+        <div className="cols table-head"><span/> <span>Название блюда</span><span>Порция</span><span>Цена, ₽</span></div>
         <div ref={scroll} className="scroll" role="tabpanel" aria-label={labels[meal]}>
-          {!model.date&&<p className="notice">Не удалось определить дату. Выберите её вручную.</p>}
-          {menu.warnings.map((m,i)=><p key={i} className="notice">{m}</p>)}
+          
+          {menu.warnings.length>0&&<details className="review" open={menu.warnings.length<3}><summary><AlertCircle/>Проверьте данные из Excel · {menu.warnings.length}</summary>{menu.warnings.map((m,i)=><p key={i}>{m}</p>)}</details>}
           {find&&!menu.sections.some(s=>s.items.some(match))&&<p className="helper no-match">В этом меню ничего не найдено.</p>}
           {menu.sections.map((s,si)=><section key={si} className="section" hidden={!!find&&!s.items.some(match)&&!focus.startsWith(si+'-')}>
             <div className="section-head">
@@ -493,7 +559,7 @@ export default function Editor(){
                   {(!!item.sub||focus===id)&&<AutoText placeholder="Описание" aria-label="Описание" className="sub-input" value={item.sub} maxLength={320} onChange={v=>update("sub",v)}/>}
                 </div>
                 {["weight","price"].map(field=><div className={"amount "+field} key={field}>
-                  {item.rows.map((r,i)=><input key={i} id={"item-"+id+"-"+field+"-"+i} aria-label={(field==="weight"?"Выход":"Цена")+" · "+item.title} maxLength={field==="weight"?32:14} value={r[field]} aria-invalid={field==="price"?!monetary(r.price):!r.weight.trim()} onChange={e=>update(field,e.target.value,i)}/>)}
+                  {item.rows.map((r,i)=><input key={i} id={"item-"+id+"-"+field+"-"+i} aria-label={(field==="weight"?"Порция":"Цена")+" · "+item.title} maxLength={field==="weight"?32:14} value={r[field]} aria-invalid={field==="price"?!monetary(r.price):!r.weight.trim()} onChange={e=>update(field,field==="weight"?portionValue(e):e.target.value,i)}/>)}
                 </div>)}
                 <div className="row-actions">
                   <IconButton title={"Действия · "+item.title} onClick={e=>{const b=e.currentTarget.getBoundingClientRect();setPopup(popup?.id===id?null:{id,x:b.right,y:b.bottom+3,up:b.bottom>window.innerHeight-242})}}><Ellipsis/></IconButton>
@@ -509,7 +575,11 @@ export default function Editor(){
             })}
           </section>)}
         </div>
-        <div className="status"><FileSpreadsheet/><span title={model.filename}>{model.filename}</span><div/>{model.example?"Изменения в примере не сохраняются":storage?<><Check/>Сохранено в браузере</>:"Сохранение недоступно"}{!model.example&&<IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>}</div>
+        <div className="status">
+          <FileSpreadsheet className="source-icon"/><span className="source-name" title={model.filename}>{model.filename}</span>
+          <SaveState state={storage} at={savedTime} retry={saveDraft}/>
+          <IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>
+        </div>
       </section>
       <Preview model={model} meal={meal} change={theme=>snapshot({...model,theme})} onPick={pick} selected={focus}/>
     </div>}
@@ -527,6 +597,6 @@ export default function Editor(){
     </Dialog>}
     {modal?.kind==="error"&&<Dialog title="Не получилось загрузить меню" close={close}><p>{modal.message}</p><div className="bottom"><button className="btn" onClick={close}>Закрыть</button><button className="btn primary" onClick={()=>upload.current.click()}>Выбрать другой файл</button></div></Dialog>}
     {drop&&<div className="dropmask"><div><Upload/>Отпустите файл Excel, чтобы загрузить меню</div></div>}
-    {flash&&<div className="toast" role="status">{flash}<IconButton title="Скрыть" onClick={()=>setFlash("")}><X/></IconButton></div>}
+    {flash&&<div className={"toast "+flash.kind} role="status">{flash.kind==="warn"?<AlertCircle/>:<CircleCheck/>}{flash.message}<IconButton title="Скрыть" onClick={()=>setFlash("")}><X/></IconButton></div>}
   </main>;
 }
