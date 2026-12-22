@@ -80,7 +80,7 @@ function EntryEditor({params,menus,close,save}){
   </Dialog>;
 }
 
-function Welcome({open,reading,start,theme,setTheme}){
+function Welcome({open,reading,theme,setTheme}){
   const tray=useRef(null);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
@@ -103,7 +103,6 @@ function Welcome({open,reading,start,theme,setTheme}){
           <span className="btn primary"><Upload/>Выбрать файл</span>
         </button>
         <div className="intro-foot">
-          <button className="try" onClick={start}>Попробовать на примере</button>
           <details><summary>Как подготовить Excel</summary>
             <p>Можно загрузить один или два листа — «завтраки» и «меню обед». В столбце A укажите выход, в B — название блюда, в C — цену.</p>
           </details>
@@ -113,8 +112,7 @@ function Welcome({open,reading,start,theme,setTheme}){
     <div className="showcase">
       <div className="intro-themes">{Object.entries(themes).map(([key,label])=><button key={key} aria-pressed={theme===key} onClick={()=>setTheme(key)}>{key==="regular"?<Layers/>:<Snowflake/>}{label}</button>)}</div>
       {failed?<div className="muted">Предпросмотр недоступен. Обновите страницу.</div>:
-        <div className="samples" aria-label="Пример оформления завтрака и обеда" ref={tray}/>}
-      <span className="caption">Пример оформления · А4</span>
+        <div className="samples" role="img" aria-label="Макеты завтрака и обеда" ref={tray}/>}
     </div>
   </section>;
 }
@@ -438,7 +436,7 @@ export default function Editor(){
         </>}
       </div>
     </header>
-    {welcome?<Welcome theme={model.theme} setTheme={theme=>setModel({...model,theme})} open={()=>upload.current.click()} reading={reading} start={()=>setWelcome(false)}/>:<div className="workspace">
+    {welcome?<Welcome theme={model.theme} setTheme={theme=>setModel({...model,theme})} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace">
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
