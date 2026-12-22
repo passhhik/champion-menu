@@ -1,0 +1,144 @@
+{
+  "regular-lunch-header": {
+    "x": 0,
+    "y": 0,
+    "w": 595,
+    "h": 57
+  },
+  "regular-breakfast-header": {
+    "x": 0,
+    "y": 0,
+    "w": 595,
+    "h": 85
+  },
+  "holiday-lunch-header": {
+    "x": 0,
+    "y": 0,
+    "w": 595,
+    "h": 72
+  },
+  "holiday-breakfast-header": {
+    "x": 0,
+    "y": 0,
+    "w": 595,
+    "h": 86
+  },
+  "regular-lunch-footer": {
+    "x": 0,
+    "y": 798,
+    "w": 595,
+    "h": 44
+  },
+  "regular-breakfast-footer": {
+    "x": 0,
+    "y": 798,
+    "w": 595,
+    "h": 44
+  },
+  "holiday-lunch-footer": {
+    "x": 0,
+    "y": 798,
+    "w": 595,
+    "h": 44
+  },
+  "holiday-breakfast-footer": {
+    "x": 0,
+    "y": 798,
+    "w": 595,
+    "h": 44
+  },
+  "regular-lunch-photos": {
+    "x": 296,
+    "y": 85,
+    "w": 299,
+    "h": 196
+  },
+  "regular-lunch-extra": {
+    "x": 52,
+    "y": 426,
+    "w": 145,
+    "h": 171
+  },
+  "regular-breakfast-photos": {
+    "x": 0,
+    "y": 344,
+    "w": 283,
+    "h": 262
+  },
+  "holiday-lunch-photos": {
+    "x": 292,
+    "y": 80,
+    "w": 297,
+    "h": 234
+  },
+  "holiday-lunch-extra": {
+    "x": 10,
+    "y": 459,
+    "w": 170,
+    "h": 136
+  },
+  "holiday-breakfast-photos": {
+    "x": 2,
+    "y": 440,
+    "w": 298,
+    "h": 250
+  },
+  "holiday-breakfast-extra": {
+    "x": 340,
+    "y": 65,
+    "w": 215,
+    "h": 160
+  },
+  "headings/salads": {
+    "w": 172.2,
+    "h": 17.6
+  },
+  "headings/soups": {
+    "w": 136.2,
+    "h": 19.2
+  },
+  "headings/drinks": {
+    "w": 82.9,
+    "h": 17.6
+  },
+  "headings/bakery": {
+    "w": 84.1,
+    "h": 17.6
+  },
+  "headings/extras": {
+    "w": 147.1,
+    "h": 19.3
+  },
+  "headings/mains": {
+    "w": 136.3,
+    "h": 19.3
+  },
+  "headings/garnish": {
+    "w": 85,
+    "h": 17.6
+  },
+  "headings/porridge": {
+    "w": 52.3,
+    "h": 17.6
+  },
+  "headings/quick": {
+    "w": 171.6,
+    "h": 21.3
+  },
+  "headings/addons": {
+    "w": 71,
+    "h": 17.3
+  },
+  "headings/coffee": {
+    "w": 43.2,
+    "h": 17.6
+  },
+  "headings/hearty": {
+    "w": 161.6,
+    "h": 21.3
+  },
+  "headings/pancakes": {
+    "w": 94.1,
+    "h": 17.6
+  }
+}
