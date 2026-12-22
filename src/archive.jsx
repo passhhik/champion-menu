@@ -97,7 +97,7 @@ function ArchivePreview(){
       const result=await renderMenu(menu,type,entry.date,entry.theme,q);
       if(result.issues.length)throw Error(result.issues[0]);
       const context=result.canvas.getContext('2d');
-      context.save();context.translate(295,420);context.rotate(-Math.PI/5);context.font='bold 58px Inter, sans-serif';context.fillStyle='#88441124';context.textAlign='center';context.fillText('ОБРАЗЕЦ',0,0);context.restore();
+      context.save();context.translate(295,420);context.rotate(-Math.PI/5);context.font='600 58px "Futura UI", Jost, sans-serif';context.fillStyle='#88441124';context.textAlign='center';context.fillText('ОБРАЗЕЦ',0,0);context.restore();
       pages.push(result);
     }
     return pages;

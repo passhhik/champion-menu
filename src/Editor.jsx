@@ -2,12 +2,13 @@
 import {useState,useRef,useEffect,useLayoutEffect} from "react";
 import {
   Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Sunrise,Sun,Check,
-  Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,History,FileSpreadsheet,
+  Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,FileSpreadsheet,
   X,Trash2,SquarePen,Paperclip,FileText,Image as ImageIcon,
   Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search
 } from "lucide-react";
 import {cleanPortion,normalizePortions} from "../lib/portions.js";
 import initial from "./example.js";
+import {defaultTheme,openMenu} from "../lib/season.js";
 import {renderMenu} from "../lib/menu-render.js";
 import {makeFiles,makeDraft} from "../lib/exports.js";
 
@@ -50,7 +51,29 @@ function Dialog({title,close,children,busy=false}){
 }
 function AutoText({value,onChange,...attrs}){
   const ref=useRef(null);
-  useLayoutEffect(()=>{const el=ref.current;el.style.height="1px";el.style.height=el.scrollHeight+"px"},[value]);
+  // При смене шрифта или ширины столбца меняется число строк.
+  useLayoutEffect(()=>{
+    if(CSS.supports("field-sizing","content"))return;
+    const el=ref.current;
+    function fit(){
+      if(!el.isConnected)return;
+      el.style.height="auto";
+      el.style.height=el.scrollHeight+"px";
+    }
+    fit();
+    let width=el.clientWidth;
+    const observer=new ResizeObserver(()=>{
+      if(width===el.clientWidth)return;
+      width=el.clientWidth;
+      fit();
+    });
+    observer.observe(el);
+    document.fonts.addEventListener("loadingdone",fit);
+    return ()=>{
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone",fit);
+    };
+  },[value]);
   return <textarea rows={1} ref={ref} value={value} onChange={e=>onChange(e.target.value)} {...attrs}/>;
 }
 function EntryEditor({params,menus,close,save}){
@@ -130,11 +153,6 @@ function Welcome({open,reading,theme,setTheme}){
           <span className="subtle">Формат .xlsx, до 12 МБ</span>
           <span className="btn primary">{reading?"Обрабатываем меню…":<><Upload/>Выбрать файл</>}</span>
         </button>
-        <div className="intro-foot">
-          <details><summary>Как подготовить Excel</summary>
-            <p>Можно загрузить один или два листа — «завтраки» и «меню обед». В столбце A укажите порцию, в B — название блюда, в C — цену.</p>
-          </details>
-        </div>
       </div>
     </div>
     <div className="showcase">
@@ -312,9 +330,9 @@ function Preview({model,meal,change,onPick,selected}){
   </section>;
 }
 export default function Editor(){
-  const [model,setModel]=useState(initial);
+  const [model,setModel]=useState(()=>openMenu(initial));
+  const uploadTheme=useRef(null);
   const [welcome,setWelcome]=useState(true);
-  const [restored,setRestored]=useState(false);
   const [find,setFind]=useState("");
   const [searching,setSearching]=useState(false);
   const searchRef=useRef(null);
@@ -347,12 +365,13 @@ export default function Editor(){
   }
   useEffect(()=>{
     try{
-      const draft=JSON.parse(localStorage.getItem(storageKey));
-      if(draft?.menus&&!draft.example&&(draft.menus.lunch||draft.menus.breakfast)){
+      const stored=JSON.parse(localStorage.getItem(storageKey));
+      if(stored?.menus&&!stored.example&&(stored.menus.lunch||stored.menus.breakfast)){
+        const draft=openMenu(stored);
         normalizePortions(draft);
         lastWritten.current=draft;
         if(draft.savedAt)setSavedTime(new Date(draft.savedAt).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}));
-        setModel(draft);setWelcome(false);setRestored(true);setMeal(draft.menus.breakfast?"breakfast":"lunch");
+        setModel(draft);setWelcome(false);setMeal(draft.menus.breakfast?"breakfast":"lunch");
         setStorage("saved");
       }
     }catch{setStorage("failed")}
@@ -391,7 +410,7 @@ export default function Editor(){
     if(!field||typing.current!==field){
       past.current=[...past.current.slice(-39),{model,meal}];
     }
-    typing.current=field;future.current=[];setRestored(false);
+    typing.current=field;future.current=[];
     setModel(next);
   }
   function edit(change,field){
@@ -403,7 +422,7 @@ export default function Editor(){
   function history(from,to){
     if(!from.current.length)return;
     const last=from.current.pop();
-    to.current.push({model,meal});setModel(last.model);setMeal(last.meal);setFind('');setRestored(false);
+    to.current.push({model,meal});setModel(last.model);setMeal(last.meal);setFind('');
     setCollapsed([]);typing.current=null;setPopup(null);
   }
   function pick(si,ii,field='name'){
@@ -434,21 +453,28 @@ export default function Editor(){
   }
   function accept(next){
     if(!model.example)snapshot(next);else{setModel(next);past.current=[];future.current=[]}
-    setWelcome(false);setRestored(false);setFind("");setSearching(false);setMeal(next.menus.breakfast?"breakfast":"lunch");
+    setWelcome(false);setFind("");setSearching(false);setMeal(next.menus.breakfast?"breakfast":"lunch");
     setCollapsed([]);setModal(null);if(scroll.current)scroll.current.scrollTop=0;
     const total=Object.values(next.menus).reduce((n,m)=>n+count(m),0);
     const warnings=Object.values(next.menus).some(m=>m.warnings.length||issuesFor(m).length);
     notify("Загружено "+total+" "+(total%10===1&&total%100!==11?"блюдо":total%10>=2&&total%10<=4&&(total%100<12||total%100>14)?"блюда":"блюд")+(warnings?". Проверьте выделенные позиции.":""),warnings?"warn":"ok");
   }
+  function chooseTheme(theme){
+    if(model.example||reading)uploadTheme.current=theme;
+    if(model.example)setModel({...model,theme});
+    else snapshot({...model,theme});
+  }
   async function importFile(f){
     if(!f||reading)return;
+    // У каждой новой книги свой выбор. Учитываем переключатель на стартовом экране.
+    if(!model.example)uploadTheme.current=null;
     setReading(true);
     try{
       if(!/\.xlsx$/i.test(f.name))throw Error("Нужна книга Excel в формате .xlsx.");
       if(f.size>12*1024*1024)throw Error("Книга больше 12 МБ. Оставьте в ней только листы меню.");
       const {importMenu}=await import("../lib/importer.js");
       const parsed=await importMenu(await f.arrayBuffer());
-      const next=normalizePortions({...parsed,theme:model.theme,filename:f.name,example:false});
+      const next=normalizePortions({...parsed,theme:uploadTheme.current??defaultTheme(),filename:f.name,example:false});
       if(!model.example)setModal({kind:"replace",next});
       else accept(next);
     }catch(e){setModal({kind:"error",message:errorMessage(e)})}
@@ -458,7 +484,8 @@ export default function Editor(){
     try { localStorage.removeItem(storageKey) }
     catch {notify("Не удалось удалить черновик. Очистите данные сайта в настройках браузера.","warn");return}
     past.current=[];future.current=[];typing.current=null;setCollapsed([]);setFind("");setSearching(false);
-    setModel(initial);setMeal("breakfast");setRestored(false);setWelcome(true);setModal(null);setFlash("");
+    uploadTheme.current=null;
+    setModel(openMenu(initial));setMeal("breakfast");setWelcome(true);setModal(null);setFlash("");
   }
   const close=()=>setModal(null);
   const choose=key=>{setFind("");setMeal(key);setCollapsed([]);setPopup(null);scroll.current.scrollTop=0};
@@ -502,7 +529,7 @@ export default function Editor(){
         </>}
       </div>
     </header>
-    {welcome?<Welcome theme={model.theme} setTheme={theme=>setModel({...model,theme})} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace">
+    {welcome?<Welcome theme={model.theme} setTheme={chooseTheme} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace">
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
@@ -526,7 +553,6 @@ export default function Editor(){
         {searching&&<div className="search"><Search/><input ref={searchRef} placeholder={"Найти блюдо · "+labels[meal]} value={find} onChange={e=>{setFind(e.target.value);scroll.current.scrollTop=0}} onKeyDown={e=>{if(e.key==="Escape"){setSearching(false);setFind("")}}}/><IconButton title="Закрыть поиск" onClick={()=>{setSearching(false);setFind("")}}><X/></IconButton></div>}
         {!model.date&&<button className="issue-banner" onClick={()=>locate(meal)}><CalendarDays/><span>В книге не найдена общая дата</span><strong>Выбрать дату</strong></button>}
         {problems.length>0&&<button className="issue-banner" onClick={()=>locate(meal)}><AlertCircle/><span>{problems[0].message}</span><strong>Исправить{problems.length>1?" ("+problems.length+")":""}</strong></button>}
-        {restored&&<div className="restore"><History/><span>Восстановлен черновик{model.date?" за "+displayDate(model.date):""}</span><button onClick={()=>upload.current.click()}>Загрузить новый</button><IconButton title="Скрыть уведомление" onClick={()=>setRestored(false)}><X/></IconButton></div>}
         <div className="cols table-head"><span/> <span>Название блюда</span><span>Порция</span><span>Цена, ₽</span></div>
         <div ref={scroll} className="scroll" role="tabpanel" aria-label={labels[meal]}>
           
@@ -581,7 +607,7 @@ export default function Editor(){
           <IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>
         </div>
       </section>
-      <Preview model={model} meal={meal} change={theme=>snapshot({...model,theme})} onPick={pick} selected={focus}/>
+      <Preview model={model} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
     </div>}
 
     {modal?.kind==="item"&&<EntryEditor params={modal} menus={menu} close={close} save={saveItem}/>}
