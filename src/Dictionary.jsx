@@ -88,13 +88,13 @@ export default function Dictionary({catalog,Dialog,close}){
     }
   },[browsing]);
   const dishes=useMemo(()=>state?dishesFor(catalog,state.user):[],[catalog,state]);
-  if(!state)return <Dialog title="Словарь" close={close}><p role="alert">Не удалось прочитать словарь. Проверьте доступ к хранилищу браузера. Данные сохранены без изменений.</p></Dialog>;
+  if(!state)return <Dialog title={isTeam?"Архив всех блюд":"Словарь"} close={close}><p role="alert">Не удалось прочитать словарь. Проверьте доступ к хранилищу браузера. Данные сохранены без изменений.</p></Dialog>;
   const {user,enabled}=state;
   if(journal)return <Dialog title="Журнал меню" close={()=>setJournal(false)}>
     {error&&<p className="error" role="alert">{error}</p>}
     <Journal sections={catalog.sections} back={()=>setJournal(false)}/>
     <div className="journal-data">
-      <span>Словарь</span>
+      <span>{isTeam?"Архив всех блюд":"Словарь"}</span>
       <input ref={file} hidden type="file" accept=".json,application/json" onChange={e=>read(e.currentTarget)}/>
       <button className="link" onClick={()=>file.current.click()}><Upload/>Импорт</button>
       <button className="link" disabled={!countEntries(user)} onClick={download}><Download/>Экспорт</button>
@@ -142,8 +142,8 @@ export default function Dictionary({catalog,Dialog,close}){
     const {from,title,sub,scope}=edit;
     if(!title.trim())return setError("Укажите исправленный текст.");
     if(tab==="dishes"){
-      const raw=dictKey(from);
-      if(!raw)return setError("Введите название из Excel.");
+      const raw=dictKey(edit.key?from:title);
+      if(!raw)return setError(edit.key?"Введите название из Excel.":"Название блюда должно содержать буквы или цифры.");
       const key=(scope&&scope!=="*"?scope+"::":"")+raw;
       if(Object.hasOwn(next.dishes,key))return setError("Такая запись уже есть. Измените её в списке.");
       next.dishes[key]=[title.trim(),sub.trim(),scope||null,1];
@@ -174,7 +174,7 @@ export default function Dictionary({catalog,Dialog,close}){
     link.download="Словарь меню «Чемпион».json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   }
   const field=(name,label,max,required=true)=><label>{label}
-    <textarea rows={2} maxLength={max} autoFocus={name===(tab==="merges"?"title":"from")} required={required}
+    <textarea rows={2} maxLength={max} autoFocus={name===(tab==="merges"||isDishes&&!edit.key?"title":"from")} required={required}
       value={edit[name]} onChange={e=>setEdit({...edit,[name]:e.target.value})}/></label>;
   const cancel=<button type="button" className="btn" onClick={clear}>Отмена</button>;
   const conflicts=pending?countEntries(user)+countEntries(pending)-countEntries({
@@ -184,38 +184,38 @@ export default function Dictionary({catalog,Dialog,close}){
   function updateSearch(value){
     setNotice("");setOpenDish(null);setQuery(value);list.current.scrollTop=0;
   }
-  return <Dialog title={edit?(edit.key?"Изменить ":"Добавить ")+(isDishes?"блюдо":tab==="typos"?"замену слова":"объединённую позицию"):remove?"Удалить запись?":pending?"Импорт словаря":history?"История словаря":isTeam?"Общий словарь":"Словарь"} close={edit||pending||remove?clear:history?()=>setHistory(null):close}>
+  return <Dialog title={edit?(edit.key?"Изменить ":"Добавить ")+(isDishes?"блюдо":tab==="typos"?"замену слова":"объединённую позицию"):remove?"Удалить запись?":pending?(isTeam?"Импорт в архив":"Импорт словаря"):history?"История архива":isTeam?"Архив всех блюд":"Словарь"} close={edit||pending||remove?clear:history?()=>setHistory(null):close}>
     {error&&<p className="error" role="alert">{error}</p>}
     {edit?<form className="form lex-edit" onSubmit={submit}>
       {tab==="dishes"&&<div className="field-block">Раздел
         <Dropdown label="Раздел" value={edit.scope||""} onChange={scope=>setEdit({...edit,scope})}
           options={[{value:"",label:"Все разделы"},...Object.entries(catalog.sections).map(([value,label])=>({value,label}))]}/>
       </div>}
-      {tab==="merges"?<p>{edit.group} · {edit.from}</p>:field("from",tab==="dishes"?"Название из Excel":"Опечатка",tab==="dishes"?500:100)}
+      {tab==="merges"?<p>{edit.group} · {edit.from}</p>:(!isDishes||edit.key)&&field("from",tab==="dishes"?"Название из Excel":"Опечатка",tab==="dishes"?500:100)}
       {field("title",tab==="typos"?"Исправление":"Название в меню",tab==="typos"?120:220)}
       {tab!=="typos"&&field("sub","Подзаголовок или состав",320,false)}
       <small className="muted">{isTeam?"Изменение будет доступно всем сотрудникам. ":""}Правило сработает при следующей загрузке Excel.</small>
       <div className="bottom">{cancel}<button className="btn primary">Сохранить</button></div>
-    </form>:remove?<><p>Удалить из {isTeam?"общего":"личного"} словаря «{remove.from}»? Текущее меню сохранится.</p>
+    </form>:remove?<><p>Удалить из {isTeam?"архива всех блюд":"личного словаря"} «{remove.from}»? Текущее меню сохранится.</p>
       <div className="bottom">{cancel}<button className="btn primary" onClick={()=>{const next=structuredClone(user);erase(next,remove);save(next,"Запись удалена")}}>Удалить</button></div></>:
     pending?<div className="form">
       <p>Блюд · {Object.keys(pending.dishes).length}　 Опечаток · {pending.typos.length}　 Вариантов · {Object.keys(pending.merges).length}</p>
-      <p className="muted">Новые записи дополнят {isTeam?"общий словарь для всех сотрудников":"словарь"}. Текущее меню останется без изменений.</p>
+      <p className="muted">Новые записи дополнят {isTeam?"архив всех блюд":"словарь"}. Текущее меню останется без изменений.</p>
       {!!conflicts&&<label className="option"><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/>Заменить совпадающие записи ({conflicts}) версиями из файла</label>}
       <div className="bottom">{cancel}<button className="btn primary" onClick={()=>{
-        try{if(save(combine(user,pending,replace),"Словарь импортирован")){resetFilter();setMine(true);setSection(Object.keys(pending.dishes).length?"":pending.typos.length?"typos":"merges")}}
+        try{if(save(combine(user,pending,replace),"Словарь импортирован")){resetFilter();setMine(!isTeam);setSection(Object.keys(pending.dishes).length?"":pending.typos.length?"typos":"merges")}}
         catch(e){setError(errorText(e))}
       }}>Импортировать</button></div></div>:
     <div className={history?"lex":"lex lex-browser"}>
       {isTeam&&<TeamTools team={team} history={history} setHistory={value=>{if(value&&!history)rememberView();setHistory(value)}}/>}
       {!history&&<>
       <div className="lex-tools">
-        <label><Search/><input type="search" aria-label="Поиск в словаре" placeholder={isDishes?"Поиск по названию, составу или тексту из Excel":"Поиск в словаре"} value={query}
+        <label><Search/><input type="search" aria-label={isTeam?"Поиск в архиве":"Поиск в словаре"} placeholder={isDishes?"Поиск по названию, составу или тексту из Excel":isTeam?"Поиск в архиве":"Поиск в словаре"} value={query}
           onChange={e=>updateSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Escape"&&query){e.preventDefault();updateSearch("")}}}/>
           {query&&<button type="button" className="icon" aria-label="Очистить поиск" onClick={()=>updateSearch("")}><X/></button>}
         </label>
-        <button className="btn lex-filter" aria-pressed={mine} title="Скрыть встроенные правила" onClick={()=>{setMine(!mine);updateSearch(query)}}>
-            <Filter/>{isTeam?"Только общие":"Только мои"}</button>
+        {!isTeam&&<button className="btn lex-filter" aria-pressed={mine} title="Скрыть встроенные правила" onClick={()=>{setMine(!mine);updateSearch(query)}}>
+            <Filter/>Только мои</button>}
           {tab!=="merges"&&<button className="btn primary" onClick={()=>startEdit({kind:tab,from:"",title:"",sub:"",scope:section==="*"?"":section})}><Plus/>{isDishes?"Добавить блюдо":"Добавить замену"}</button>}
       </div>
       <div className="catalog-grid">

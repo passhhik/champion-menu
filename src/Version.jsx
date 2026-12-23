@@ -3,7 +3,7 @@ import {useState,useEffect} from "react";
 const build=document.querySelector('meta[name="menu-build"]')?.content;
 const labels={checking:"Проверка…",ok:"Актуально",new:"Есть обновление",offline:"Нет сети",unknown:"Не проверено"};
 const stamp=build&&new Date(build);
-const version=stamp?.toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"Europe/Moscow"}).split(".").reverse().join(".");
+const version=stamp?.toLocaleDateString("ru-RU",{day:"2-digit",month:"long",year:"numeric",timeZone:"Europe/Moscow"}).replace(/\s*г\.$/u,"");
 export default function Version(){
   const [state,setState]=useState("checking");
   useEffect(()=>{
@@ -42,7 +42,7 @@ export default function Version(){
   return <div className="brand-caption">
     <h1>Редактор меню</h1>
     {build&&<small className={"build "+state} role="status" title={title+(state==="new"?". Обновите страницу, когда закончите редактирование.":"")}>
-      v{version}<i/>{labels[state]}
+      {version}<i/>{labels[state]}
     </small>}
   </div>
 }

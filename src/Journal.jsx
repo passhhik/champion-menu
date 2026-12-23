@@ -40,9 +40,9 @@ export default function Journal({back,sections}){
   }
   const all=data?.entries||[],rows=all.filter(r=>!filter||r.kind===filter);
   return <div className="journal">
-    <div className="lex-top"><button className="link" onClick={back}><ArrowLeft/>К словарю</button>
+    <div className="lex-top"><button className="link" onClick={back}><ArrowLeft/>{isTeam?"К архиву":"К словарю"}</button>
     <button className="btn primary" onClick={download} disabled={!all.length}><Download/>Скачать период в JSON</button></div>
-    <p className="muted">{isTeam?"Правки команды из последних 50 версий словаря. ":""}Загрузки, предупреждения и правки меню с этого устройства за последние 35 дней. Файл можно передать на разбор вручную.</p>
+    <p className="muted">{isTeam?"Правки команды из последних 50 версий архива. ":""}Загрузки, предупреждения и правки меню с этого устройства за последние 35 дней. Файл можно передать на разбор вручную.</p>
     <div className="journal-filters">
       <Dropdown label="Период журнала" value={period} onChange={v=>{setPeriod(v);setFilter("")}}
         options={[["7","Последние 7 дней"],["previous","Прошлая неделя"],["14","Последние 14 дней"],["30","Последние 30 дней"]].map(([value,label])=>({value,label}))}/>

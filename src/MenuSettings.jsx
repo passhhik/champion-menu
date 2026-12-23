@@ -86,7 +86,7 @@ export default function MenuSettings({Dialog,value,initialMeal,theme,date,close,
   }
   const noTitle=Object.keys(meals).find(k=>!draft[k+"Title"].trim());
   if(noTitle)errors.push("Заполните заголовок для меню «"+meals[noTitle]+"».");
-  return <Dialog title="Шапка и подвал" busy={busy} close={close}>
+  return <Dialog title="Макет" busy={busy} close={close}>
     <div className="info-editor">
       <div className="info-toolbar">
         <div className="info-tabs" role="group" aria-label="Раздел настроек">

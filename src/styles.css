@@ -84,10 +84,8 @@ h1{font-size:.875rem;font-weight:400;color:#6c6f76}
 .undo .icon svg{width:19px;height:19px}
 .tabs{gap:30px;height:46px}
 .tabs button{position:relative;height:100%;color:#676b72;gap:8px;font-size:1.0625rem;font-weight:400}
-.tabs button>span,.section-head span{color:#858890;font-size:.875rem;letter-spacing:0;font-weight:400}
-.tabs button>span{background:#f1f2f4;border-radius:6px;padding:2px 6px;font-size:.8125rem;font-weight:500}
+.section-head span{color:#858890;font-size:.875rem;letter-spacing:0;font-weight:400}
 .tabs button[aria-selected=true]{color:var(--accent);font-weight:500}
-.tabs button[aria-selected=true] span{background:var(--tint);color:var(--accent)}
 .tabs button[aria-selected=true]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:2px;background:#ed5925;border-radius:2px}
 .tabs .tab-warning{width:7px;height:7px;border-radius:50%;background:#bc460e}
 .cols{display:grid;align-items:center;grid-template-columns:25px minmax(0,1fr) minmax(86px,17%) minmax(66px,12%) 37px}
@@ -510,3 +508,28 @@ dialog:has(.lex-browser){width:min(960px,95vw);max-height:95dvh}
 }
 
 @media(max-height:700px){.mail-brief{gap:7px}.modal:has(.mail-brief){padding-block:14px}.modal:has(.mail-brief) .form{gap:12px}.modal:has(.mail-brief) .modal-head{margin-bottom:8px}}
+
+dialog:has(.print-mail){width:min(490px,92vw)}
+.print-mail{gap:12px}
+.print-mail strong{font-size:1.12rem;font-weight:550}
+.print-mail .letter{white-space:pre-line;line-height:1.28}
+.print-mail label+small{margin-top:-8px}
+.print-mail .attachments{display:grid;gap:7px;padding:12px;background:#fff5ee;border-radius:10px;font-size:.97rem}
+.print-mail .attachments span{display:flex;align-items:center;gap:9px}
+.print-mail .attachments svg{color:#ba4618;width:16px}
+.print-mail .bottom .link{margin-right:auto}
+.print-mail .bottom{border-top:1px solid var(--line);padding-top:16px}
+.mail-receipt{justify-content:center;align-items:center;gap:16px;text-align:center;padding:25px;background:#fafafa}
+.mail-receipt h1{font-size:1.5rem;color:var(--ink);font-weight:550}
+.mail-receipt p{color:var(--muted)}
+@media(max-height:730px){
+  .modal:has(.print-mail){padding-block:14px}
+  .modal:has(.print-mail) .modal-head{margin-bottom:10px}
+  .print-mail{gap:9px}
+  .print-mail .bottom{padding-top:10px}
+}
+
+.print-mail summary{cursor:pointer;font-size:.92rem;color:var(--muted)}
+.print-mail details p{font-size:.92rem;margin-block:7px}
+.print-mail details+small{margin-top:-7px}
+@media(max-width:1080px){.appbar .btn{padding-inline:8px}.appbar .btn>svg:first-child{display:none}.actions .rule{display:none}}

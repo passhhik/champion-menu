@@ -1,3 +1,4 @@
+import {PrintMail} from "./PrintMail.jsx";
 import Version from "./Version.jsx";
 import MenuDate from "./MenuDate.jsx";
 import {checksFor,applyCheck,restoreChecks} from "../lib/approvals.js";
@@ -325,14 +326,14 @@ function FixDish({check,save,close}){
       <p className="muted">В Excel — {check.item.origin.raw}</p>
       <label>Название в меню<input required autoFocus maxLength={220} value={title} onChange={e=>setTitle(e.target.value)}/></label>
       <label>Описание<textarea maxLength={320} value={sub} onChange={e=>setSub(e.target.value)}/></label>
-      <small>Исправление сохранится в {isTeam?"общем":"личном"} словаре для этого раздела.</small>
+      <small>Исправление сохранится в {isTeam?"архиве всех блюд":"личном словаре"} для этого раздела.</small>
       {error&&<p role="alert" className="error">{error}</p>}
       <div className="bottom"><button type="button" className="btn" onClick={close}>Отмена</button>
         <button className="btn primary" disabled={!title.trim()}>Сохранить</button></div>
     </form>
   </Dialog>
 }
-function Output({info,mode,model,close,notify,locate}){
+function Output({info,mode,model,close,notify,locate,team}){
   const send=mode==="send";
   const meals=Object.keys(labels).filter(k=>model.menus[k]);
   const [chosen,setChosen]=useState(meals);
@@ -345,17 +346,23 @@ function Output({info,mode,model,close,notify,locate}){
   const types=meals.filter(k=>chosen.includes(k));
   const issueType=types.find(k=>issuesFor(model.menus[k]).length);
   const warning=types.length?validation(model,types):"";
+  async function prepare(){
+    const pages=[];
+    for(const type of types){
+      const page=await renderMenu(model.menus[type],type,model.date,model.theme,3,info);
+      if(page.issues.length)throw Error(labels[type]+". "+page.issues[0]);
+      pages.push(page);
+    }
+    return makeFiles(pages,format,model.date);
+
+  }
+  if(send&&isTeam)return <PrintMail Dialog={Dialog} model={model} close={close} prepare={prepare} team={team}
+    download={download} warning={warning||(!types.length?"Выберите меню.":"")} locate={()=>{close();locate(issueType||types[0])}}/>;
   async function start(draft=false){
     if(busy||!types.length||warning)return;
     setBusy(true);setProblem("");
     try{
-      const pages=[];
-      for(const type of types){
-        const page=await renderMenu(model.menus[type],type,model.date,model.theme,3,info);
-        if(page.issues.length)throw Error(labels[type]+". "+page.issues[0]);
-        pages.push(page);
-      }
-      const files=await makeFiles(pages,format,model.date);
+      const files=await prepare();
       if(!model.example)record("Выгрузка",{date:model.date,meal:types.map(k=>labels[k]).join(", "),message:"Подготовлено · "+format.toUpperCase(),theme:model.theme});
       if(draft){
         download(await makeDraft(files,model.date));
@@ -507,7 +514,7 @@ export default function Editor(){
   async function openDictionary(){
     flushWord();
     try{const {catalog}=await import("../lib/importer.js");setModal({kind:"dictionary",catalog})}
-    catch{notify("Не удалось открыть словарь. Обновите страницу.","warn")}
+    catch{notify(isTeam?"Не удалось открыть архив всех блюд. Обновите страницу.":"Не удалось открыть словарь. Обновите страницу.","warn")}
   }
   function originOf(item,si){
     // Старые черновики могут не содержать исходного имени из Excel.
@@ -631,7 +638,7 @@ export default function Editor(){
         notify("Правка сохранена на устройстве. Синхронизируем…");
         syncNow().then(()=>{
           const {phase}=teamSnapshot();
-          if(phase==="ready")notify("Сохранено в общем словаре");
+          if(phase==="ready")notify("Сохранено в архиве всех блюд");
           else notify("Правка сохранена на устройстве. "+messages[phase],"warn");
         });
       }
@@ -685,7 +692,7 @@ export default function Editor(){
       try{user=readDictionary().user}catch{/* Покажем предупреждение рядом с результатом импорта. */}
       const parsed=await importMenu(await f.arrayBuffer(),user);
       if(isTeam&&teamSnapshot().phase!=="ready")for(const m of Object.values(parsed.menus))
-        m.warnings.push("Общий словарь не синхронизирован. Использованы доступные на устройстве правила.");
+        m.warnings.push("Архив всех блюд не синхронизирован. Использованы доступные на устройстве правила.");
       if(!user)for(const m of Object.values(parsed.menus))m.warnings.push("Личный словарь недоступен. Использованы встроенные правила.");
       const next=normalizePortions({...parsed,theme:uploadTheme.current??defaultTheme(),filename:f.name,example:false});
       if(!model.example)setModal({kind:"replace",next});
@@ -702,7 +709,7 @@ export default function Editor(){
   }
   function openMail(){
     setModal({kind:"send"});
-    if(model.date)window.location.href=menuMessage(model.date).href;
+    if(!isTeam&&model.date)window.location.href=menuMessage(model.date).href;
   }
   const close=()=>setModal(null);
   const choose=key=>{setFind("");setMeal(key);setCollapsed([]);scroll.current.scrollTop=0};
@@ -739,16 +746,16 @@ export default function Editor(){
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
         <Dropdown label="Настройки" className="btn settings-trigger" disabled={reading} align={welcome?"right":"left"}
-          title={isTeam?"Общий словарь · "+messages[team.phase]:"Настройки"} options={[
-            {label:isTeam?"Общий словарь":"Личный словарь",icon:<BookOpen/>,action:openDictionary},
-            {label:"Шапка и подвал",icon:<PanelTop/>,action:()=>setModal({kind:"settings"})}
+          title={isTeam?"Архив всех блюд · "+messages[team.phase]:"Настройки"} options={[
+            {label:isTeam?"Архив всех блюд":"Личный словарь",icon:<BookOpen/>,action:openDictionary},
+            {label:"Макет",icon:<PanelTop/>,action:()=>setModal({kind:"settings"})}
           ]}>
-          <Settings/>Настройки{isTeam&&<i className={"team-light "+team.phase} aria-label={messages[team.phase]}/>}<ChevronDown/>
+          <Settings/>Настройки{isTeam&&team.phase!=="ready"&&<i className={"team-light "+team.phase} aria-label={messages[team.phase]}/>}<ChevronDown/>
         </Dropdown>
         {!welcome&&<>
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
         <span className="rule"/>
-        <button className="btn" disabled={model.example||reading} title={model.example?"Для письма загрузите свой Excel":"Открыть почту по умолчанию. JPG прикрепляются вручную"} onClick={openMail}><Mail/>Отправить письмо</button>
+        <button className="btn" disabled={model.example||reading} title={model.example?"Для письма загрузите свой Excel":isTeam?"Отправить готовые JPG на press@fcpsr.ru":"Открыть почту по умолчанию. JPG прикрепляются вручную"} onClick={openMail}><Mail/>Отправить письмо</button>
         <button className="btn primary" disabled={reading} onClick={()=>setModal({kind:"download"})}><Download/>Скачать</button>
         </>}
       </div>
@@ -764,7 +771,7 @@ export default function Editor(){
             </div>
           </div>
           <div className="tabs" role="tablist">{Object.keys(labels).filter(k=>model.menus[k]).map(k=><button key={k} role="tab" aria-selected={meal===k} onClick={()=>choose(k)}>
-            {labels[k]}<span>{count(model.menus[k])}</span>{(issuesFor(model.menus[k]).length>0||model.menus[k].warnings.length>0)&&<i className="tab-warning" role="img" title="Есть замечания" aria-label="Есть замечания"/>}
+            {labels[k]}{(issuesFor(model.menus[k]).length>0||model.menus[k].warnings.length>0)&&<i className="tab-warning" role="img" title="Есть замечания" aria-label="Есть замечания"/>}
           </button>)}</div>
         </div>
         {searching&&<div className="search"><Search/><input ref={searchRef} placeholder={"Найти блюдо · "+labels[meal]} value={find} onChange={e=>{setFind(e.target.value);scroll.current.scrollTop=0}} onKeyDown={e=>{if(e.key==="Escape"){setSearching(false);setFind("")}}}/><IconButton title="Закрыть поиск" onClick={()=>{setSearching(false);setFind("")}}><X/></IconButton></div>}
@@ -849,10 +856,10 @@ export default function Editor(){
     </div>}
 
     {modal?.kind==="dictionary"&&<Dictionary catalog={modal.catalog} Dialog={Dialog} close={close}/>}
-    {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Шапка и подвал обновлены")}}/>}
+    {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Макет обновлён")}}/>}
     {modal?.kind==="fixDish"&&<FixDish check={modal.check} save={confirmDish} close={close}/>}
     {modal?.kind==="item"&&<EntryEditor params={modal} meal={meal} model={model} info={info} menus={menu} close={close} save={saveItem}/>}
-    {["download","send"].includes(modal?.kind)&&<Output info={info} mode={modal.kind} model={model} active={meal} close={close} notify={notify} locate={locate}/>}
+    {["download","send"].includes(modal?.kind)&&<Output info={info} team={team} mode={modal.kind} model={model} active={meal} close={close} notify={notify} locate={locate}/>}
     {modal?.kind==="forget"&&<Dialog title="Удалить черновик?" close={close}>
       <p>Все правки меню за {displayDate(model.date)} будут удалены из этого браузера. Исходный Excel и скачанные файлы останутся на компьютере.</p>
       <div className="bottom"><button className="btn" onClick={close}>Отмена</button><button className="btn primary" onClick={forget}>Удалить черновик</button></div>

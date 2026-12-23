@@ -63,14 +63,14 @@ export default function TeamTools({team,history,setHistory}){
         {phase==="ready"&&latest?<><span>Обновлено {latest.when}</span>
           {latest.detail&&<span className="last-change" title={latest.detail}>{latest.detail}</span>}</>:messages[phase]}
       </div>
-      <button className="link" disabled={busy||(!history&&phase!=="ready")} onClick={()=>history?setHistory(null):historyList()}><History/>{history?"К словарю":"История"}</button>
+      <button className="link" disabled={busy||(!history&&phase!=="ready")} onClick={()=>history?setHistory(null):historyList()}><History/>{history?"К архиву":"История"}</button>
     </div>
     {phase==="offline"&&<p className="muted">{revision<0?"Для первого подключения нужен интернет.":"Правки на этом устройстве отправятся после восстановления связи."}</p>}
-    {phase==="denied"&&<p className="muted">Нет доступа к общему словарю. Откройте действующую ссылку для сотрудников.</p>}
+    {phase==="denied"&&<p className="muted">Нет доступа к архиву всех блюд. Откройте действующую ссылку для сотрудников.</p>}
     {problem&&<p role="alert" className="error">{problem}</p>}
     {row&&<div className="team-conflict">
       <strong>Две правки · {label(row.id)}</strong>
-      <p>На устройстве — {phrase(row.local)}</p><p>В общем словаре — {phrase(row.server)}</p>
+      <p>На устройстве — {phrase(row.local)}</p><p>В архиве — {phrase(row.server)}</p>
       <div className="bottom">{[true,false].map(local=><button key={String(local)} className="btn" disabled={busy}
         onClick={()=>run(()=>resolveConflict(row,local))}>{local?"Оставить мою":"Принять общую"}</button>)}</div>
     </div>}
@@ -81,7 +81,7 @@ export default function TeamTools({team,history,setHistory}){
         <button className="btn primary" disabled={busy||phase!=="ready"||!history.changes.length||history.head!==revision}
           onClick={()=>run(async()=>{
             if(await restoreVersion(history.selected.revision,history.head))setHistory(null);
-            else setProblem("Словарь изменился. Откройте историю заново.");
+            else setProblem("Архив изменился. Откройте историю заново.");
           })}>Восстановить для всех</button></div></>:
         <><p className="muted">Последние 50 версий. Выберите версию, чтобы сравнить её с текущей.</p>
         <div className="team-versions">{history.versions.map(v=><button key={v.revision} disabled={busy||v.revision===history.head}
