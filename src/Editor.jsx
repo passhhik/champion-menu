@@ -1,3 +1,5 @@
+import {isTeam,messages,snapshot as teamSnapshot,startTeam,subscribe,syncNow} from "../lib/team.js";
+import {useSyncExternalStore} from "react";
 
 import {useState,useRef,useEffect,useLayoutEffect} from "react";
 import {
@@ -19,7 +21,7 @@ import {makeFiles,makeDraft} from "../lib/exports.js";
 
 const labels={breakfast:"Завтрак",lunch:"Обед"};
 const themes={regular:"Обычное",holiday:"Новогоднее"};
-const storageKey="champion.menu.github.v2";
+const storageKey=isTeam?"champion.menu.staff.v1":"champion.menu.github.v2";
 const blankItem=()=>({title:"",sub:"",rows:[{weight:"",price:""}]});
 
 const count=menu=>menu.sections.reduce((sum,s)=>sum+s.items.length,0);
@@ -337,6 +339,8 @@ function Preview({info,openSpacing,model,meal,change,onPick,selected}){
   </section>;
 }
 export default function Editor(){
+  const team=useSyncExternalStore(subscribe,teamSnapshot);
+  useEffect(startTeam,[]);
   const [info,setInfo]=useState(loadSettings);
   const [model,setModel]=useState(()=>openMenu(initial));
   const uploadTheme=useRef(null);
@@ -355,7 +359,7 @@ export default function Editor(){
     if(item.title.trim()===original.title.trim()&&item.sub.trim()===original.sub.trim())return;
     try{
       const delta=remember(correction(item.origin,item));
-      if(delta){history.delta=delta;notify("Исправление сохранено в словаре")}
+      if(delta){history.delta=delta;notify(isTeam?"Правка записана на устройстве": "Исправление сохранено в словаре")}
     }catch{notify("Меню изменено, но запись в словарь не сохранилась.","warn")}
   }
   useEffect(()=>{
@@ -518,8 +522,11 @@ export default function Editor(){
       const {importMenu}=await import("../lib/importer.js");
       flushWord();
       let user;
+      await syncNow();
       try{user=readDictionary().user}catch{/* Покажем предупреждение рядом с результатом импорта. */}
       const parsed=await importMenu(await f.arrayBuffer(),user);
+      if(isTeam&&teamSnapshot().phase!=="ready")for(const m of Object.values(parsed.menus))
+        m.warnings.push("Общий словарь не синхронизирован. Использованы доступные на устройстве правила.");
       if(!user)for(const m of Object.values(parsed.menus))m.warnings.push("Личный словарь недоступен. Использованы встроенные правила.");
       const next=normalizePortions({...parsed,theme:uploadTheme.current??defaultTheme(),filename:f.name,example:false});
       if(!model.example)setModal({kind:"replace",next});
@@ -568,7 +575,7 @@ export default function Editor(){
       <span className="rule"/><h1>Редактор меню</h1>
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
-        <button className="btn info-open" disabled={reading} onClick={openDictionary} title="Словарь" aria-label="Словарь"><BookOpen/><span>Словарь</span></button>
+        <button className="btn info-open" disabled={reading} onClick={openDictionary} title={isTeam?"Общий словарь · "+messages[team.phase]:"Словарь"} aria-label="Словарь"><BookOpen/><span>{isTeam?"Общий словарь":"Словарь"}</span>{isTeam&&<i className={"team-light "+team.phase} aria-label={messages[team.phase]}/>} </button>
         <button className="btn info-open" disabled={reading} onClick={()=>setModal({kind:"settings"})} title="Шапка и подвал" aria-label="Шапка и подвал"><PanelTop/><span>Шапка и подвал</span></button>
         {!welcome&&<>
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>

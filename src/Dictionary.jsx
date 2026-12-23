@@ -1,3 +1,6 @@
+import {useEffect,useSyncExternalStore} from "react";
+import {isTeam,subscribe,snapshot} from "../lib/team.js";
+import TeamTools from "./TeamTools.jsx";
 import {useRef,useState} from "react";
 import {ArrowRight,Download,Plus,Search,SquarePen,Trash2,Upload} from "lucide-react";
 import {combine,countEntries,dictKey,limit,literal,parseDictionary,pattern,readDictionary,writeDictionary} from "../lib/dictionary.js";
@@ -31,7 +34,14 @@ export default function Dictionary({catalog,Dialog,close}){
   const [edit,setEdit]=useState(null),[remove,setRemove]=useState(null),[pending,setPending]=useState(null);
   const [replace,setReplace]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const file=useRef(),list=useRef();
-  if(!state)return <Dialog title="Словарь" close={close}><p role="alert">Не удалось прочитать личный словарь. Проверьте доступ к хранилищу браузера. Данные сохранены без изменений.</p></Dialog>;
+  const team=useSyncExternalStore(subscribe,snapshot);
+  const [history,setHistory]=useState(null);
+  useEffect(()=>{
+    if(isTeam&&!edit&&!pending&&!remove){
+      try{setState(readDictionary())}catch{setError("Не удалось прочитать локальную копию.")}
+    }
+  },[team,edit,pending,remove]);
+  if(!state)return <Dialog title="Словарь" close={close}><p role="alert">Не удалось прочитать словарь. Проверьте доступ к хранилищу браузера. Данные сохранены без изменений.</p></Dialog>;
   const {user,enabled}=state;
   const rows=entries(user,catalog,tab).filter(r=>(!mine||r.mine)&&
     dictKey([r.from,r.title,r.sub,r.group].join(" ")).includes(dictKey(query)));
@@ -39,7 +49,7 @@ export default function Dictionary({catalog,Dialog,close}){
   function resetFilter(){setQuery("");setMine(false);if(list.current)list.current.scrollTop=0}
   function save(next,message,on=enabled){
     try{
-      if(JSON.stringify(readDictionary())!==JSON.stringify(state))throw Error("Словарь изменён в другой вкладке. Откройте его заново.");
+      if(JSON.stringify(readDictionary())!==JSON.stringify(state))throw Error("Словарь уже изменился. Откройте его заново.");
       setState(writeDictionary({enabled:on,user:next}));clear();setNotice(message);
       return true;
     }catch(e){setError(errorText(e));return false}
@@ -94,7 +104,7 @@ export default function Dictionary({catalog,Dialog,close}){
   const cancel=<button type="button" className="btn" onClick={clear}>Отмена</button>;
   const conflicts=pending?countEntries(user)+countEntries(pending)-countEntries({
     dishes:{...user.dishes,...pending.dishes},merges:{...user.merges,...pending.merges},typos:[...new Map([...user.typos,...pending.typos])]}):0;
-  return <Dialog title={edit?tabs[tab]+" · "+(edit.mine?"Изменить":"Новая запись"):remove?"Удалить запись?":pending?"Импорт словаря":"Словарь"} close={edit||pending||remove?clear:close}>
+  return <Dialog title={edit?tabs[tab]+" · "+(edit.mine?"Изменить":"Новая запись"):remove?"Удалить запись?":pending?"Импорт словаря":isTeam?"Общий словарь":"Словарь"} close={edit||pending||remove?clear:history?()=>setHistory(null):close}>
     {error&&<p className="error" role="alert">{error}</p>}
     {edit?<form className="form lex-edit" onSubmit={submit}>
       {tab==="dishes"&&<label>Раздел<select value={edit.scope||""} onChange={e=>setEdit({...edit,scope:e.target.value})}>
@@ -104,40 +114,43 @@ export default function Dictionary({catalog,Dialog,close}){
       {field("title",tab==="typos"?"Исправление":"Название в меню",tab==="typos"?120:220)}
       {tab!=="typos"&&field("sub","Описание",320,false)}
       <div className="bottom">{cancel}<button className="btn primary">Сохранить</button></div>
-    </form>:remove?<><p>Удалить из личного словаря «{remove.from}»? Текущее меню сохранится.</p>
+    </form>:remove?<><p>Удалить из {isTeam?"общего":"личного"} словаря «{remove.from}»? Текущее меню сохранится.</p>
       <div className="bottom">{cancel}<button className="btn primary" onClick={()=>{const next=structuredClone(user);erase(next,remove);save(next,"Запись удалена")}}>Удалить</button></div></>:
     pending?<div className="form">
       <p>Блюд · {Object.keys(pending.dishes).length}　 Опечаток · {pending.typos.length}　 Вариантов · {Object.keys(pending.merges).length}</p>
-      <p className="muted">Новые записи дополнят словарь. Текущее меню останется без изменений.</p>
+      <p className="muted">Новые записи дополнят {isTeam?"общий словарь для всех сотрудников":"словарь"}. Текущее меню останется без изменений.</p>
       {!!conflicts&&<label className="option"><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/>Заменить совпадающие записи ({conflicts}) версиями из файла</label>}
       <div className="bottom">{cancel}<button className="btn primary" onClick={()=>{
         try{if(save(combine(user,pending,replace),"Словарь импортирован")){resetFilter();setMine(true);setTab(Object.keys(pending.dishes).length?"dishes":pending.typos.length?"typos":"merges")}}
         catch(e){setError(errorText(e))}
       }}>Импортировать</button></div></div>:
     <div className="lex">
+      {isTeam&&<TeamTools team={team} history={history} setHistory={setHistory}/>}
+      {!history&&<>
       <div className="lex-top">
         <label title="Запоминать названия и описания после редактирования"><input type="checkbox" checked={enabled}
           onChange={e=>save(user,e.target.checked?"Запоминание включено":"Новые правки не запоминаются",e.target.checked)}/>Запоминать исправления</label>
         <div><input ref={file} hidden type="file" accept=".json,application/json" onChange={e=>read(e.currentTarget)}/>
         <button className="link" onClick={()=>file.current.click()}><Upload/>Импорт</button>
-        <button className="link" disabled={!countEntries(user)} title="Скачать личные записи в JSON" onClick={download}><Download/>Экспорт</button></div>
+        <button className="link" disabled={!countEntries(user)} title="Скачать записи в JSON" onClick={download}><Download/>Экспорт</button></div>
       </div>
-      <p className="muted">Личный словарь хранится в этом браузере. Замены применяются при следующей загрузке Excel.</p>
+      <p className="muted">{isTeam?"Изменения видны всем сотрудникам со ссылкой.":"Личный словарь хранится в этом браузере."} Замены применяются при следующей загрузке Excel.</p>
       <div className="info-toolbar"><div className="info-tabs">{Object.entries(tabs).map(([k,v])=>
         <button key={k} aria-pressed={tab===k} onClick={()=>{clear();resetFilter();setTab(k)}}>{v}</button>)}</div>
-        {tab!=="merges"&&<label><input type="checkbox" checked={mine} onChange={e=>{setMine(e.target.checked);list.current.scrollTop=0}}/>Только мои</label>}
+        {tab!=="merges"&&<label><input type="checkbox" checked={mine} onChange={e=>{setMine(e.target.checked);list.current.scrollTop=0}}/>{isTeam?"Только общие":"Только мои"}</label>}
       </div>
       <div className="lex-tools"><label><Search/><input type="search" aria-label="Поиск в словаре" placeholder="Поиск в словаре" value={query} onChange={e=>{setQuery(e.target.value);list.current.scrollTop=0}}/></label>
         {tab!=="merges"&&<button className="btn" onClick={()=>{clear();setEdit({from:"",title:"",sub:"",scope:""})}}><Plus/>Добавить</button>}
       </div>
       <div className="lex-list" ref={list}>{rows.map(r=><div key={String(!!r.mine)+r.key} className="lex-row">
-        <div>{r.from}<small>{[r.group,r.mine?"Моя запись":"Встроено"].filter(Boolean).join(" · ")}</small></div><ArrowRight/>
+        <div>{r.from}<small>{[r.group,r.mine?(isTeam?"Общая запись":"Моя запись"):"Встроено"].filter(Boolean).join(" · ")}</small></div><ArrowRight/>
         <div>{r.title}{r.sub&&<small>{r.sub}</small>}</div>
         <div>{!r.built&&<button className="icon" title={r.mine?"Изменить":"Создать свою версию"} aria-label={"Изменить "+r.from} onClick={()=>{clear();setEdit(r)}}><SquarePen/></button>}
         {r.mine&&<button className="icon" title="Удалить" aria-label={"Удалить "+r.from} onClick={()=>{clear();setRemove(r)}}><Trash2/></button>}</div>
       </div>)}
       {!rows.length&&<p className="muted">{query?"Ничего не найдено":tab==="merges"?"Здесь появятся исправления объединённых позиций, например вариантов чая или компота.":"Личных записей пока нет"}</p>}</div>
       <div className="lex-foot"><small role="status">{notice||"Записей в списке · "+rows.length}</small><button className="btn primary" onClick={close}>Готово</button></div>
+      </>}
     </div>}
   </Dialog>
 }

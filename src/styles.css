@@ -325,3 +325,17 @@ dialog:has(.lex){width:min(800px,94vw)}
 .lex-foot{padding-top:14px}
 .lex-edit.form textarea{min-height:55px}
 .lex-edit.form{gap:12px}
+
+.team-light{display:inline-block;width:9px;height:9px;flex:none;border-radius:50%;background:#df8d19}
+.team-light.ready{background:#239967}
+.team-light.conflict,.team-light.denied,.team-light.failed{background:#ce3a26}
+.sync-row,.team-versions button{display:flex;align-items:center;gap:9px;width:100%}
+.sync-row{margin:-6px 0 14px;font-size:.95rem;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:9px}
+.sync-row .link,.team-versions button small:last-child{margin-left:auto}
+.team-conflict{padding:14px;background:#fff5e8;border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
+.team-conflict .bottom{margin-top:10px}
+.lex:has(.team-tools) .lex-list{height:clamp(120px,calc(100dvh - 432px),355px)}
+.team-versions{max-height:48vh;overflow:auto;margin-top:10px}
+.team-versions>div,.team-versions button{text-align:left;justify-content:flex-start;overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:12px 6px}
+.team-versions button:hover:not(:disabled){background:#fff6ee}
+.team-versions button small{margin-top:0}
