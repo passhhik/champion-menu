@@ -260,8 +260,9 @@ dialog:has(.info-editor){width:min(704px,94vw)}
 .info-content textarea{resize:none}
 .info-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .info-qr{display:grid;grid-template-columns:136px minmax(0,1fr);gap:23px;align-items:center}
-.info-qr canvas{width:136px;height:136px;border-radius:8px;border:1px solid var(--line);padding:6px}
-.info-qr strong,.info-qr small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.info-qr canvas{width:136px;height:136px;border-radius:8px}
+.info-qr strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.info-qr small{display:block;white-space:normal;line-height:1.35}
 .info-pick{gap:14px;margin-top:9px}
 .info-bottom{border-top:1px solid var(--line);padding-top:18px;gap:10px;margin:18px 0 12px}
 .info-reset{color:var(--muted);margin-right:auto}
@@ -296,3 +297,31 @@ dialog:has(.spacing-body){width:min(792px,94vw)}
 .spacing-note{border-top:1px solid var(--line);padding-top:13px;display:grid}
 .spacing-actions{margin-bottom:0}
 @media(max-height:750px){dialog:has(.spacing-body) .modal{padding-block:16px}.spacing-fields{gap:14px}.spacing-preview canvas{max-width:274px}}
+
+/* Личный словарь */
+@media(max-width:1370px){.appbar:has(.upload) .info-open span{display:none}}
+@media(max-width:1140px){.appbar:has(.upload) h1,.appbar:has(.upload)>.rule{display:none}}
+dialog:has(.lex){width:min(800px,94vw)}
+.lex-top,.lex label,.lex-top>div,.lex-tools,.lex-row>div:last-child,.lex-foot{display:flex;align-items:center;gap:10px}
+.lex-top,.lex-foot{justify-content:space-between}
+.lex-top>div{gap:20px}
+.lex-top .link{color:#bd410f;gap:6px}
+.lex label{cursor:pointer;font-size:1rem}
+.lex input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:0}
+.lex .muted{font-size:.94rem;margin:6px 0 16px}
+.lex .info-toolbar{margin-bottom:12px;border-bottom:1px solid var(--line)}
+.lex-tools label{flex:1;border:1px solid #dadcdf;border-radius:9px;padding:0 12px;color:var(--muted)}
+.lex-tools label:focus-within{outline:2px solid #f0834c}
+.lex-tools input{flex:1;border:0;outline:none;height:39px;padding:0}
+.lex-list{height:clamp(128px,calc(100dvh - 390px),420px);overflow:auto;overscroll-behavior:contain;margin:12px -6px 0 0;padding-right:6px}
+.lex-list>p{text-align:center;padding:45px 20px}
+.lex-row{display:grid;grid-template-columns:1fr 18px 1.2fr 78px;align-items:center;gap:14px;padding:10px 2px;min-height:63px;overflow-wrap:anywhere;line-height:1.25}
+.lex-row+.lex-row,.lex-foot{border-top:1px solid var(--line)}
+.lex-row>svg{color:#92969e;width:16px}
+.lex-row>div:nth-child(3){white-space:pre-line;font-weight:500}
+.lex-row>div:last-child{gap:3px;justify-content:flex-end}
+.lex small{display:block;font-size:.9rem;font-weight:400;color:var(--muted);margin-top:3px}
+.lex-row .icon{color:#62666c}
+.lex-foot{padding-top:14px}
+.lex-edit.form textarea{min-height:55px}
+.lex-edit.form{gap:12px}

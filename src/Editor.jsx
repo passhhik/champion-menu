@@ -4,9 +4,11 @@ import {
   Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Sunrise,Sun,Check,
   Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,FileSpreadsheet,
   X,Trash2,SquarePen,Paperclip,FileText,Image as ImageIcon,
-  Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop,SlidersHorizontal
+  Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop,SlidersHorizontal,BookOpen
 } from "lucide-react";
 import {cleanPortion,normalizePortions} from "../lib/portions.js";
+import Dictionary from "./Dictionary.jsx";
+import {readDictionary,correction,remember,replay,dictKey} from "../lib/dictionary.js";
 import MenuSpacing from "./MenuSpacing.jsx";
 import MenuSettings from "./MenuSettings.jsx";
 import {loadSettings} from "../lib/stationery.js";
@@ -344,6 +346,33 @@ export default function Editor(){
   const searchRef=useRef(null);
   const [meal,setMeal]=useState("breakfast");
   const [modal,setModal]=useState(null);
+  const pendingWord=useRef(null);
+  function flushWord(){
+    const pending=pendingWord.current;
+    pendingWord.current=null;
+    if(!pending||!pending.history)return;
+    const {item,original,history}=pending;
+    if(item.title.trim()===original.title.trim()&&item.sub.trim()===original.sub.trim())return;
+    try{
+      const delta=remember(correction(item.origin,item));
+      if(delta){history.delta=delta;notify("Исправление сохранено в словаре")}
+    }catch{notify("Меню изменено, но запись в словарь не сохранилась.","warn")}
+  }
+  useEffect(()=>{
+    function hidden(){if(document.hidden)flushWord()}
+    window.addEventListener("pagehide",flushWord);
+    document.addEventListener("visibilitychange",hidden);
+    return ()=>{window.removeEventListener("pagehide",flushWord);document.removeEventListener("visibilitychange",hidden)};
+  },[]);
+  async function openDictionary(){
+    flushWord();
+    try{const {catalog}=await import("../lib/importer.js");setModal({kind:"dictionary",catalog})}
+    catch{notify("Не удалось открыть словарь. Обновите страницу.","warn")}
+  }
+  function originOf(item,si){
+    // Старые черновики могут не содержать исходного имени из Excel.
+    return item.origin===undefined?{key:dictKey(item.title+" "+item.sub),section:menu.sections[si].key}:item.origin;
+  }
   const [flash,setFlash]=useState("");
   const [loaded,setLoaded]=useState(false);
   const [storage,setStorage]=useState("saved");
@@ -427,8 +456,11 @@ export default function Editor(){
   }
   function history(from,to){
     if(!from.current.length)return;
+    flushWord();
     const last=from.current.pop();
-    to.current.push({model,meal});setModel(last.model);setMeal(last.meal);setFind('');
+    let delta;
+    try{delta=replay(last.delta,from===past)}catch{notify("Не удалось обновить словарь","warn")}
+    to.current.push({model,meal,delta});setModel(last.model);setMeal(last.meal);setFind('');
     setCollapsed([]);typing.current=null;setPopup(null);
   }
   function pick(si,ii,field='name'){
@@ -448,6 +480,7 @@ export default function Editor(){
     setPopup(null);drag.current=null;
   }
   function saveItem(item,si){
+    item.origin=modal.item?originOf(modal.item,modal.si):null;
     edit(secs=>{
       if(modal.item&&si===modal.si)secs[si].items[modal.ii]=item;
       else{
@@ -455,6 +488,10 @@ export default function Editor(){
         secs[si].items.push(item);
       }
     });
+    if(modal.item&&!model.example&&si===modal.si){
+      pendingWord.current={item,original:modal.item,history:past.current.at(-1)};
+      flushWord();
+    }
     setCollapsed(c=>c.filter(i=>i!==si));setModal(null);
   }
   function accept(next){
@@ -479,7 +516,11 @@ export default function Editor(){
       if(!/\.xlsx$/i.test(f.name))throw Error("Нужна книга Excel в формате .xlsx.");
       if(f.size>12*1024*1024)throw Error("Книга больше 12 МБ. Оставьте в ней только листы меню.");
       const {importMenu}=await import("../lib/importer.js");
-      const parsed=await importMenu(await f.arrayBuffer());
+      flushWord();
+      let user;
+      try{user=readDictionary().user}catch{/* Покажем предупреждение рядом с результатом импорта. */}
+      const parsed=await importMenu(await f.arrayBuffer(),user);
+      if(!user)for(const m of Object.values(parsed.menus))m.warnings.push("Личный словарь недоступен. Использованы встроенные правила.");
       const next=normalizePortions({...parsed,theme:uploadTheme.current??defaultTheme(),filename:f.name,example:false});
       if(!model.example)setModal({kind:"replace",next});
       else accept(next);
@@ -527,6 +568,7 @@ export default function Editor(){
       <span className="rule"/><h1>Редактор меню</h1>
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
+        <button className="btn info-open" disabled={reading} onClick={openDictionary} title="Словарь" aria-label="Словарь"><BookOpen/><span>Словарь</span></button>
         <button className="btn info-open" disabled={reading} onClick={()=>setModal({kind:"settings"})} title="Шапка и подвал" aria-label="Шапка и подвал"><PanelTop/><span>Шапка и подвал</span></button>
         {!welcome&&<>
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
@@ -575,13 +617,21 @@ export default function Editor(){
             {!collapsed.includes(si)&&s.items.map((item,ii)=>{
               if(!match(item)&&focus!==si+'-'+ii)return null;
               const id=si+"-"+ii;
-              const update=(attr,value,index=null)=>edit(secs=>{
-                const target=secs[si].items[ii];
-                (index===null?target:target.rows[index])[attr]=value;
-              },id+attr+index);
+              const update=(attr,value,index=null)=>{
+                let changed;
+                edit(secs=>{
+                  const target=secs[si].items[ii];
+                  (index===null?target:target.rows[index])[attr]=value;
+                  if(index===null&&!model.example){
+                    target.origin=originOf(item,si);
+                    changed=target;
+                  }
+                },id+attr+index);
+                if(changed)pendingWord.current={item:changed,original:pendingWord.current?.original||item,history:past.current.at(-1)};
+              };
               const editItem=()=>{setPopup(null);setModal({kind:"item",item,si,ii})};
               return <div className="dish cols" key={id}
-                onFocus={()=>setFocus(id)} onBlur={()=>{typing.current=null;setFocus("")}}
+                onFocus={()=>setFocus(id)} onBlur={()=>{flushWord();typing.current=null;setFocus("")}}
                 onDragOver={e=>{if(drag.current){e.preventDefault();e.currentTarget.classList.add("target")}}}
                 onDragLeave={e=>e.currentTarget.classList.remove("target")}
                 onDrop={e=>{e.currentTarget.classList.remove("target");if(drag.current){e.preventDefault();shift(drag.current,{si,ii})}}}>
@@ -598,7 +648,7 @@ export default function Editor(){
                   <IconButton title={"Действия · "+item.title} onClick={e=>{const b=e.currentTarget.getBoundingClientRect();setPopup(popup?.id===id?null:{id,x:b.right,y:b.bottom+3,up:b.bottom>window.innerHeight-242})}}><Ellipsis/></IconButton>
                   {popup?.id===id&&<div className="popup" style={{right:window.innerWidth-popup.x,top:popup.up?undefined:popup.y,bottom:popup.up?window.innerHeight-popup.y+40:undefined}}>
                     <button onClick={editItem}><SquarePen/>Изменить</button>
-                    <button onClick={()=>{edit(a=>a[si].items.splice(ii+1,0,structuredClone(item)));setPopup(null)}}><Copy/>Дублировать</button>
+                    <button onClick={()=>{edit(a=>a[si].items.splice(ii+1,0,{...structuredClone(item),origin:null}));setPopup(null)}}><Copy/>Дублировать</button>
                     <button disabled={!ii} onClick={()=>shift({si,ii},{si,ii:ii-1})}><ArrowUp/>Выше</button>
                     <button disabled={ii===s.items.length-1} onClick={()=>shift({si,ii},{si,ii:ii+1})}><ArrowDown/>Ниже</button>
                     <button className="danger" onClick={()=>{edit(a=>a[si].items.splice(ii,1));setPopup(null);notify("Позиция удалена. Отменить можно кнопкой над списком.")}}><Trash2/>Удалить</button>
@@ -617,6 +667,7 @@ export default function Editor(){
       <Preview openSpacing={()=>setModal({kind:"spacing"})} info={info} model={model} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
     </div>}
 
+    {modal?.kind==="dictionary"&&<Dictionary catalog={modal.catalog} Dialog={Dialog} close={close}/>}
     {modal?.kind==="spacing"&&<MenuSpacing meal={meal} Dialog={Dialog} info={info} model={model} close={close}
       save={next=>{setInfo(next);close();notify(meal==="breakfast"?"Отступы завтрака сохранены":"Отступы обеда сохранены")}}/>}
     {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Шапка и подвал обновлены")}}/>}
