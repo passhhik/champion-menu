@@ -1,11 +1,44 @@
-import {useState} from "react";
-import {History,RefreshCw} from "lucide-react";
-import {messages,syncNow,resolveConflict,listHistory,previewVersion,restoreVersion,differences} from "../lib/team.js";
+import {useState,useEffect} from "react";
+import {History} from "lucide-react";
+import {messages,resolveConflict,listHistory,previewVersion,restoreVersion,differences} from "../lib/team.js";
 import {readDictionary} from "../lib/dictionary.js";
 
 const label=id=>id.slice(1).replace(/^[^:]+::/,"").replaceAll("|"," · ").replaceAll("+"," / ");
 const phrase=v=>v===undefined?"Удалено":Array.isArray(v)?v.slice(0,2).filter(Boolean).join(" · "):v;
 const time=s=>new Date(s).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"});
+
+let recent;
+function describe(changes,version){
+  if(version.restored!=null)return "Восстановлена версия "+version.restored;
+  if(!changes.length)return "Без изменений";
+  const {id,before,after}=changes[0];
+  const name=label(id);
+  const details=after===undefined?"Удалено «"+phrase(before)+"»":
+    before===undefined?name+" → "+phrase(after):phrase(before)+" → "+phrase(after);
+  return (id[0]==="t"&&after?name+" → "+after:details)+(changes.length>1?" и ещё "+(changes.length-1):"");
+}
+function useLatest(phase,revision){
+  const [latest,setLatest]=useState(recent);
+  useEffect(()=>{
+    if(phase!=="ready"||recent?.revision===revision)return;
+    let live=true;
+    async function load(){
+      const [current,previous]=await listHistory();
+      if(!live||current?.revision!==revision)return;
+      const after=readDictionary().user;
+      const summary={revision,when:time(current.saved)};
+      setLatest({...summary});
+      if(previous){
+        const before=await previewVersion(previous.revision);
+        if(live)summary.detail=describe(differences(before,after),current);
+      }else summary.detail="Первая версия";
+      if(live)setLatest(recent={...summary});
+    }
+    load().catch(()=>{}); // A failed history request must not block dictionary editing.
+    return ()=>{live=false};
+  },[phase,revision]);
+  return latest?.revision===revision?latest:null;
+}
 
 export default function TeamTools({team,history,setHistory}){
   const {phase,revision,conflicts}=team;
@@ -15,6 +48,7 @@ export default function TeamTools({team,history,setHistory}){
     try{await fn()}catch{setProblem("Не удалось получить версию. Проверьте соединение и повторите попытку.")}
     finally{setBusy(false)}
   }
+  const latest=useLatest(phase,revision);
   const row=conflicts[0];
   function historyList(){
     return run(async()=>{
@@ -25,8 +59,10 @@ export default function TeamTools({team,history,setHistory}){
   return <div className="team-tools">
     <div className="sync-row">
       <i className={"team-light "+phase}/>
-      <span role="status">{messages[phase]}{revision>=0?" · v"+revision:""}</span>
-      <button className="icon" title="Синхронизировать" aria-label="Синхронизировать" disabled={busy} onClick={syncNow}><RefreshCw/></button>
+      <div role="status">
+        {phase==="ready"&&latest?<><span>Обновлено {latest.when}</span>
+          {latest.detail&&<span className="last-change" title={latest.detail}>{latest.detail}</span>}</>:messages[phase]}
+      </div>
       <button className="link" disabled={busy||(!history&&phase!=="ready")} onClick={()=>history?setHistory(null):historyList()}><History/>{history?"К словарю":"История"}</button>
     </div>
     {phase==="offline"&&<p className="muted">{revision<0?"Для первого подключения нужен интернет.":"Правки на этом устройстве отправятся после восстановления связи."}</p>}

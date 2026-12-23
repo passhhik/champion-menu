@@ -1,3 +1,4 @@
+import Version from "./Version.jsx";
 import MenuDate from "./MenuDate.jsx";
 import {checksFor,applyCheck,restoreChecks} from "../lib/approvals.js";
 import {dishesFor} from "../lib/catalog.js";
@@ -7,7 +8,7 @@ import {useSyncExternalStore} from "react";
 
 import {useState,useRef,useEffect,useLayoutEffect} from "react";
 import {
-  Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Check,
+  Upload,Download,Plus,Minus,ChevronDown,CalendarDays,Check,
   Settings,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,FileSpreadsheet,
   X,Trash2,SquarePen,Paperclip,
   Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop,BookOpen
@@ -22,7 +23,7 @@ import {loadSettings} from "../lib/stationery.js";
 import initial from "./example.js";
 import {defaultTheme,openMenu} from "../lib/season.js";
 import {renderMenu} from "../lib/menu-render.js";
-import {makeFiles,makeDraft,jpgName} from "../lib/exports.js";
+import {makeFiles,makeDraft,jpgName,menuMessage} from "../lib/exports.js";
 
 const labels={breakfast:"Завтрак",lunch:"Обед"};
 const themes={regular:"Обычное",holiday:"Новогоднее"};
@@ -315,8 +316,6 @@ function Summary({model}){
 }
 
 // A separate, authenticated delivery service can be connected without embedding secrets in the page.
-const mailService=import.meta.env.VITE_MENU_MAIL_URL;
-const mailURL=mailService && /^https:\/\//.test(mailService)?mailService:"";
 function FixDish({check,save,close}){
   const [title,setTitle]=useState(check.item.title);
   const [sub,setSub]=useState(check.item.sub);
@@ -340,7 +339,7 @@ function Output({info,mode,model,close,notify,locate}){
   const format="jpg";
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState("");
-  const [done,setDone]=useState(false);
+  const message=send&&model.date?menuMessage(model.date):null;
   const [jpg,setJpg]=useState(null);
   const [requested,setRequested]=useState([]);
   const types=meals.filter(k=>chosen.includes(k));
@@ -361,13 +360,6 @@ function Output({info,mode,model,close,notify,locate}){
       if(draft){
         download(await makeDraft(files,model.date));
         notify("Откройте скачанное письмо в почтовой программе и нажмите «Отправить».");
-      }else if(send){
-        const form=new FormData();
-        form.set("date",model.date);
-        for(const file of files)form.append("menu",file);
-        const res=await fetch(mailURL,{method:"POST",credentials:"include",headers:{"X-Menu-Action":"send"},body:form,signal:AbortSignal.timeout(30000)});
-        if(!res.ok||!(await res.json()).accepted)throw Error("Почтовый сервис не подтвердил отправку.");
-        setDone(true);return;
       }else if(files.length>1){
         files.forEach(download);
         setJpg(files);
@@ -377,16 +369,20 @@ function Output({info,mode,model,close,notify,locate}){
         notify("Готов файл «"+files[0].name+"»");
       }
       close();
-    }catch(e){setProblem(e.name==="TypeError"||e.name==="TimeoutError"?"Нет подтверждения. Проверьте соединение и статус письма.":errorMessage(e))}
+    }catch(e){setProblem(errorMessage(e))}
     finally{setBusy(false)}
   }
-  const direct=send&&mailURL;
-  return <Dialog busy={busy} title={send?direct?"Отправить меню":"Подготовить письмо":"Скачать меню"} close={close}>
-    {done?<><p className="success"><Check/>Почтовый сервис принял письмо для press@fcpsr.ru.</p><div className="bottom"><button className="btn primary" onClick={close}>Готово</button></div></>:
-    jpg?<div className="form"><p>Если браузер заблокировал загрузку, скачайте недостающий файл отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
+  return <Dialog busy={busy} title={send?"Файлы для письма":"Скачать меню"} close={close}>
+    {jpg?<div className="form"><p>Если браузер заблокировал загрузку, скачайте недостающий файл отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
     <div className="form">
-      {send&&<div className="address"><Mail/>press@fcpsr.ru</div>}
-      <div className="muted">{displayDate(model.date)} · {themes[model.theme]} оформление</div>
+      {message&&<div className="mail-brief">
+        <div className="address"><Mail/>{message.to}</div>
+        <strong>{message.subject}</strong>
+        <p>{message.body.trim()}</p>
+        <a href={message.href}>Открыть почту ещё раз</a>
+      </div>}
+      {send?<p className="muted">Прикрепите JPG вручную или откройте письмо .eml с готовыми вложениями.</p>:
+        <div className="muted">{displayDate(model.date)} · {themes[model.theme]} оформление</div>}
       <fieldset disabled={busy} className="export-meals"><legend>Файлы JPG</legend>
         {meals.map(k=><label className="option" key={k}>
           <input type="checkbox" checked={chosen.includes(k)} onChange={e=>setChosen(e.target.checked?[...chosen,k]:chosen.filter(n=>n!==k))}/>
@@ -394,13 +390,12 @@ function Output({info,mode,model,close,notify,locate}){
         </label>)}
       </fieldset>
       {!chosen.length&&<div role="status" className="notice">Выберите завтрак или обед.</div>}
-      {send&&!direct&&<p className="notice">Скачайте письмо с вложением, откройте его в почтовой программе и нажмите «Отправить».</p>}
       {warning?<div className="error" role="alert">{warning} <button className="link" onClick={()=>{close();locate(issueType||types[0])}}>Исправить</button></div>:problem&&<p className="error" role="alert">{problem}</p>}
       <div className="bottom">
         <button className="btn" disabled={busy} onClick={close}>Отмена</button>
-        {direct&&<button className="btn" disabled={busy||!chosen.length||!!warning} onClick={()=>start(true)}>Скачать .eml</button>}
-        <button className="btn primary" disabled={busy||!chosen.length||!!warning} onClick={()=>start(send&&!direct)}>
-          {busy?<><LoaderCircle className="spinner"/>Подготовка…</>:send?direct?<><Send/>Отправить</>:<><Paperclip/>Скачать письмо .eml</>:<><Download/>Скачать</>}
+        {send&&<button className="btn" disabled={busy||!chosen.length||!!warning} onClick={()=>start(true)}><Paperclip/>Письмо .eml</button>}
+        <button className="btn primary" disabled={busy||!chosen.length||!!warning} onClick={()=>start()}>
+          {busy?<><LoaderCircle className="spinner"/>Подготовка…</>:<><Download/>{send?"Скачать JPG":"Скачать"}</>}
         </button>
       </div>
     </div>}
@@ -705,6 +700,10 @@ export default function Editor(){
     uploadTheme.current=null;
     setModel(openMenu(initial));setMeal("breakfast");setWelcome(true);setModal(null);setFlash("");
   }
+  function openMail(){
+    setModal({kind:"send"});
+    if(model.date)window.location.href=menuMessage(model.date).href;
+  }
   const close=()=>setModal(null);
   const choose=key=>{setFind("");setMeal(key);setCollapsed([]);scroll.current.scrollTop=0};
   const locate=key=>{
@@ -736,7 +735,7 @@ export default function Editor(){
     onDrop={e=>{if(fileDrag(e)){e.preventDefault();setDrop(false);if(!modal)importFile(e.dataTransfer.files[0])}}}>
     <header className="appbar">
       <div className="brand"><img src="./wordmark.svg" alt="Чемпион"/></div>
-      <span className="rule"/><h1>Редактор меню</h1>
+      <span className="rule"/><Version/>
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
         <Dropdown label="Настройки" className="btn settings-trigger" disabled={reading} align={welcome?"right":"left"}
@@ -749,7 +748,7 @@ export default function Editor(){
         {!welcome&&<>
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
         <span className="rule"/>
-        <button className="btn" disabled={model.example||reading} title={model.example?"Для письма загрузите свой Excel":undefined} onClick={()=>setModal({kind:"send"})}>{mailURL?<><Send/>Отправить</>:<><Mail/>Подготовить письмо</>}</button>
+        <button className="btn" disabled={model.example||reading} title={model.example?"Для письма загрузите свой Excel":"Открыть почту по умолчанию. JPG прикрепляются вручную"} onClick={openMail}><Mail/>Отправить письмо</button>
         <button className="btn primary" disabled={reading} onClick={()=>setModal({kind:"download"})}><Download/>Скачать</button>
         </>}
       </div>
