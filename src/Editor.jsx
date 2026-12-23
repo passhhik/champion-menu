@@ -1,3 +1,4 @@
+import MenuDate from "./MenuDate.jsx";
 import {checksFor,applyCheck,restoreChecks} from "../lib/approvals.js";
 import {dishesFor} from "../lib/catalog.js";
 import {logMenu,logEdit,record} from "../lib/journal.js";
@@ -6,7 +7,7 @@ import {useSyncExternalStore} from "react";
 
 import {useState,useRef,useEffect,useLayoutEffect} from "react";
 import {
-  Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Sunrise,Sun,Check,
+  Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Check,
   Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,FileSpreadsheet,
   X,Trash2,SquarePen,Paperclip,FileText,Image as ImageIcon,
   Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop,SlidersHorizontal,BookOpen
@@ -614,7 +615,7 @@ export default function Editor(){
   const close=()=>setModal(null);
   const choose=key=>{setFind("");setMeal(key);setCollapsed([]);setPopup(null);scroll.current.scrollTop=0};
   const locate=key=>{
-    if(!model.date){requestAnimationFrame(()=>{try{datePicker.current.showPicker()}catch{datePicker.current?.previousElementSibling?.focus()}});return}
+    if(!model.date){requestAnimationFrame(()=>{datePicker.current?.click()});return}
     choose(key);
     const problem=issuesFor(model.menus[key])[0];
     if(problem)pick(problem.si,problem.ii,problem.field);
@@ -659,13 +660,8 @@ export default function Editor(){
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
-            <div className="date-box">
-              <button className="date" title="Изменить дату меню" onClick={()=>{
-                const input=datePicker.current;
-                try{input.showPicker()}catch{input.focus();input.click()}
-              }}><CalendarDays/>{displayDate(model.date)}<ChevronDown size={17}/></button>
-              <input type="date" tabIndex={-1} ref={datePicker} aria-label="Дата меню" min="2000-01-01" max="2100-12-31" value={model.date} onChange={e=>{if(e.target.value&&e.target.validity.valid)snapshot({...model,date:e.target.value})}}/>
-            </div>
+            <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker}
+              onChange={date=>snapshot({...model,date})}/>
             <div className="undo">
               <IconButton title="Поиск по блюдам (Ctrl / ⌘ + F)" onClick={()=>{setSearching(!searching);setFind("");requestAnimationFrame(()=>searchRef.current?.focus())}}><Search/></IconButton>
               <IconButton title="Отменить правку" disabled={!past.current.length} onClick={()=>history(past,future)}><Undo2/></IconButton>
@@ -673,7 +669,7 @@ export default function Editor(){
             </div>
           </div>
           <div className="tabs" role="tablist">{Object.keys(labels).filter(k=>model.menus[k]).map(k=><button key={k} role="tab" aria-selected={meal===k} onClick={()=>choose(k)}>
-            {k==="breakfast"?<Sunrise/>:<Sun/>}{labels[k]}<span>{count(model.menus[k])}</span>{(issuesFor(model.menus[k]).length>0||model.menus[k].warnings.length>0)&&<AlertCircle className="warn-icon" aria-label="Есть замечания"/>}
+            {labels[k]}<span>{count(model.menus[k])}</span>{(issuesFor(model.menus[k]).length>0||model.menus[k].warnings.length>0)&&<i className="tab-warning" role="img" title="Есть замечания" aria-label="Есть замечания"/>}
           </button>)}</div>
         </div>
         {searching&&<div className="search"><Search/><input ref={searchRef} placeholder={"Найти блюдо · "+labels[meal]} value={find} onChange={e=>{setFind(e.target.value);scroll.current.scrollTop=0}} onKeyDown={e=>{if(e.key==="Escape"){setSearching(false);setFind("")}}}/><IconButton title="Закрыть поиск" onClick={()=>{setSearching(false);setFind("")}}><X/></IconButton></div>}
