@@ -811,7 +811,7 @@ export default function Editor(){
       const settings=readMail();
       if(!direct){
         await downloadDraft(settings);
-        notify("Письмо с JPG скачано. Отправка с сайта пока не подключена.","warn");
+        notify("Черновик скачан. Откройте его в почтовом приложении и нажмите «Отправить».","warn");
         return;
       }
       if(teamSnapshot().phase!=="ready")throw Error("Нет подключения к архиву. Скачайте письмо в настройках.");
@@ -870,8 +870,8 @@ export default function Editor(){
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
         <span className="rule"/>
         <button className="btn" disabled={model.example||reading||mailBusy} aria-busy={mailBusy}
-          title={direct?"Отправить JPG на press@fcpsr.ru":"Почта кафе не подключена. Скачать письмо с JPG"} onClick={openMail}>
-          {mailBusy?<LoaderCircle className="spinner"/>:<Mail/>}{direct?"Отправить письмо":"Скачать письмо"}
+          title={direct?"Отправить JPG на press@fcpsr.ru":"Скачать черновик с JPG для отправки через почтовое приложение"} onClick={openMail}>
+          {mailBusy?<LoaderCircle className="spinner"/>:<Mail/>}Отправить письмо
         </button>
         <button className="btn primary" disabled={reading} onClick={()=>setModal({kind:"download"})}><Download/>Скачать</button>
         </>}
