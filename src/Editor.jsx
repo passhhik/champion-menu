@@ -368,7 +368,7 @@ function Output({info,model,close,notify,locate,archiveFiles}){
       if(!model.example)record("Выгрузка",{date:model.date,meal:types.map(k=>labels[k]).join(", "),message:"Подготовлено · "+format.toUpperCase(),theme:model.theme});
       if(isTeam&&!model.example){
         setArchived("Сохраняем в общий архив…");
-        archiveFiles(types,files).then(ok=>setArchived(ok?"Сохранено в общем архиве":"Копия не сохранена. Скачайте меню ещё раз после восстановления связи."));
+        archiveFiles(types).then(ok=>setArchived(ok?"Сохранено в общем архиве":"Копия не сохранена. Скачайте меню ещё раз после восстановления связи."));
       }
       if(files.length>1){
         files.forEach(download);
@@ -666,8 +666,21 @@ export default function Editor(){
     }
     setCollapsed(c=>c.filter(i=>i!==si));setModal(null);
   }
+  function storeImport(next){
+    if(!isTeam||next.example||!next.date)return;
+    const types=Object.keys(labels).filter(m=>next.menus[m]);
+    saveArchive(next,types,preferences,"import").catch(e=>{
+      notify(archiveProblem(e)+" Меню за "+displayDate(next.date)+" осталось в браузере. Повторите загрузку или скачайте готовое меню.","warn");
+    });
+  }
+  function setMenuDate(date){
+    const next={...model,date};
+    snapshot(next);
+    if(!model.date&&!model.archived)storeImport(next);
+  }
   function accept(next){
     logMenu(next,issuesFor);
+    storeImport(next);
     if(model.archived){localStorage.removeItem(editingKey);original.current=null;setModel(next);past.current=[];future.current=[]}
     else if(!model.example)snapshot(next);else{setModel(next);past.current=[];future.current=[]}
     setWelcome(false);setFind("");setSearching(false);setMeal(next.menus.breakfast?"breakfast":"lunch");
@@ -744,7 +757,6 @@ export default function Editor(){
       display(next,meal);
     }catch(e){
       notify(e.message==="draft"?"Не удалось сохранить черновик. Меню осталось открытым.":
-        e.message==="image-only"?"В этой версии сохранилась только картинка. Загрузите Excel для редактирования.":
         "Не удалось открыть меню. Текущее меню не изменилось.","warn");
     }finally{setSwitching(false)}
   }
@@ -755,9 +767,9 @@ export default function Editor(){
     display(source?.model||openMenu(initial),source?.meal||"breakfast");
     past.current=source?.past||[];future.current=source?.future||[];
   }
-  const onSaved=(day,rows)=>navigate(()=>loadSaved(day,rows));
-  async function persist(types,files){
-    await saveArchive(model.date,types,files,model,info);
+  const onSaved=(day,rows)=>!welcome&&!model.date?setMenuDate(day):navigate(()=>loadSaved(day,rows));
+  async function persist(types){
+    await saveArchive(model,types,info);
     if(model.archived){
       const rows=await listArchive().catch(()=>null);
       setModel(active=>{
@@ -769,9 +781,9 @@ export default function Editor(){
       });
     }
   }
-  function archiveFiles(types,files){
+  function archiveFiles(types){
     if(model.example||!isTeam)return;
-    return persist(types,files).then(()=>true,e=>{
+    return persist(types).then(()=>true,e=>{
       notify(archiveProblem(e)+" Скачайте меню ещё раз после восстановления связи.","warn");
       return false;
     });
@@ -779,8 +791,9 @@ export default function Editor(){
   async function saveCurrent(){
     setSwitching(true);
     try{
-      const files=await mailFiles();
-      await persist(allMeals,files).catch(e=>{throw Error(archiveProblem(e))});
+      const issue=validation(model,allMeals);
+      if(issue)throw Error(issue);
+      await persist(allMeals).catch(e=>{throw Error(archiveProblem(e))});
       notify("Меню за "+displayDate(model.date)+" сохранено для всех");
       return true;
     }catch(e){notify(errorMessage(e),"warn");return false}
@@ -789,7 +802,7 @@ export default function Editor(){
   async function downloadDraft(settings){
     const files=await mailFiles();
     download(await makeDraft(files,model.date,settings.signature,settings.template));
-    archiveFiles(allMeals,files);
+    archiveFiles(allMeals);
   }
   async function openMail(){
     if(sending.current||reading||model.example)return;
@@ -805,7 +818,7 @@ export default function Editor(){
       const files=await mailFiles();
       if(teamSnapshot().phase!=="ready")throw Error("Нет подключения к архиву.");
       await submitPrint(model.date,files,settings);
-      archiveFiles(allMeals,files);
+      archiveFiles(allMeals);
       notify("Письмо принято к отправке на press@fcpsr.ru");
     }catch(error){notify(errorMessage(error),"warn")}
     finally{sending.current=false;setMailBusy(false)}
@@ -869,7 +882,7 @@ export default function Editor(){
         <div className="edit-head">
           <div className="edit-title">
             <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} busy={reading} onSaved={onSaved}
-              onChange={date=>snapshot({...model,date})}/>
+              onChange={setMenuDate}/>
             {model.archived&&<button className="back-draft" onClick={()=>navigate(returnToDraft)}><ArrowUp className="return-arrow"/>{original.current?"К черновику":"К началу"}</button>}
             <div className="editor-search">
               <IconButton title="Поиск по блюдам (Ctrl / ⌘ + F)" onClick={()=>{setSearching(!searching);setFind("");requestAnimationFrame(()=>searchRef.current?.focus())}}><Search/></IconButton>
@@ -955,8 +968,8 @@ export default function Editor(){
           {model.archived?<><CalendarDays className="source-icon"/>
             {versions.length>1?<select className="versions" aria-label="Версия меню" value={menu.version}
               onChange={e=>{const v=versions.find(r=>r.id===Number(e.target.value));if(v)navigate(()=>loadSaved(model.date,null,v))}}>
-              {versions.map((v,i)=><option key={v.id} value={v.id}>Версия {versions.length-i} · {new Date(v.at).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</option>)}
-            </select>:<span className="source-name">{model.dirty?"Локальная копия":"Сохранённое меню"}</span>}
+              {versions.map(v=><option key={v.id} value={v.id}>{v.stage==="import"?"Из Excel":"Готовое"} · {new Date(v.at).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</option>)}
+            </select>:<span className="source-name">{model.dirty?"Локальная копия":versions[0]?.stage==="import"?"Из Excel":"Сохранённое меню"}</span>}
             {model.dirty&&<button className="back-draft" onClick={saveCurrent}>Сохранить для всех</button>}
           </>:<><FileSpreadsheet className="source-icon"/><span className="source-name" title={model.filename}>{model.filename}</span></>}
           <SaveState state={storage} at={savedTime} retry={saveDraft}/>
