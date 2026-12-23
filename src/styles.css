@@ -71,13 +71,11 @@ h1{font-size:.875rem;font-weight:400;color:#6c6f76}
 .calendar-days .adjacent{color:#9699a0}
 .calendar-days button[aria-current=date]::after{content:"";position:absolute;bottom:3px;width:4px;height:4px;background:var(--accent);border-radius:50%}
 .calendar-days button[aria-current=date][aria-pressed=true]::after{background:white}
-.calendar-days button:hover:not(:disabled),.calendar-months button:hover,.calendar-fast button:hover{background:var(--tint);color:#ac380f}
+.calendar-days button:hover:not(:disabled),.calendar-months button:hover{background:var(--tint);color:#ac380f}
 .menu-calendar button[aria-pressed=true]:not(:disabled){color:white;background:#d74712;font-weight:500}
 .menu-calendar button:focus-visible{outline:2px solid #f69060;outline-offset:1px}
 .calendar-months{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr)}
 .calendar-months button{width:95%;height:40px;border-radius:10px}
-.calendar-fast{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:9px;margin-top:11px}
-.calendar-fast button{flex:1;border-radius:8px;min-height:34px;color:#bd3e11;font-size:.955rem}
 .undo{gap:4px}
 .icon{padding:0;width:33px;height:33px;flex:none;border-radius:7px;color:#6d7077}
 .icon:hover:not(:disabled){background:#eeeff1;color:#212226}

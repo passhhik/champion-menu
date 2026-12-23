@@ -6,11 +6,8 @@
 .menu-calendar [data-saved=true]:hover{box-shadow:inset 0 0 0 1px var(--accent)}
 .menu-calendar .calendar-days button[aria-current=date]::after{background:currentColor}
 .menu-calendar .calendar-days button[aria-disabled=true]{color:#a0a3ab;background:none;cursor:default}
-.calendar-note{min-height:36px;display:flex;align-items:center;gap:7px;padding:5px 6px 0;font-size:.875rem;color:var(--muted)}
-.calendar-note i{background:var(--tint);border:1px solid #ffcfb9;width:13px;height:13px;border-radius:50%}
-.calendar-note button,.back-draft{font-size:.91rem;color:#b03c0f;margin-left:auto}
-.calendar-note button:hover,.back-draft:hover{text-decoration:underline}
-.calendar-note+.calendar-fast{margin-top:5px}
+.back-draft{font-size:.91rem;color:#b03c0f;margin-left:auto}
+.back-draft:hover{text-decoration:underline}
 .back-draft{margin:0 8px 0 auto;min-height:32px;gap:5px}
 .back-draft svg{width:15px;height:15px}
 .status .versions{min-width:0;max-width:65%;color:var(--ink);padding:4px 6px;border-radius:6px;background:#f6f6f7;margin-right:auto}

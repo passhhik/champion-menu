@@ -368,7 +368,7 @@ function Output({info,model,close,notify,locate,archiveFiles}){
       if(!model.example)record("Выгрузка",{date:model.date,meal:types.map(k=>labels[k]).join(", "),message:"Подготовлено · "+format.toUpperCase(),theme:model.theme});
       if(isTeam&&!model.example){
         setArchived("Сохраняем в общий архив…");
-        archiveFiles(types,files).then(ok=>setArchived(ok?"Сохранено в общем архиве":"Копия не сохранена. Повторите сохранение через календарь."));
+        archiveFiles(types,files).then(ok=>setArchived(ok?"Сохранено в общем архиве":"Копия не сохранена. Скачайте меню ещё раз после восстановления связи."));
       }
       if(files.length>1){
         files.forEach(download);
@@ -772,7 +772,7 @@ export default function Editor(){
   function archiveFiles(types,files){
     if(model.example||!isTeam)return;
     return persist(types,files).then(()=>true,e=>{
-      notify(archiveProblem(e)+" Сохраните меню повторно через календарь.","warn");
+      notify(archiveProblem(e)+" Скачайте меню ещё раз после восстановления связи.","warn");
       return false;
     });
   }
@@ -868,7 +868,7 @@ export default function Editor(){
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
-            <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} busy={reading} onSaved={onSaved} onSave={isTeam&&model.date?saveCurrent:null}
+            <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} busy={reading} onSaved={onSaved}
               onChange={date=>snapshot({...model,date})}/>
             {model.archived&&<button className="back-draft" onClick={()=>navigate(returnToDraft)}><ArrowUp className="return-arrow"/>{original.current?"К черновику":"К началу"}</button>}
             <div className="editor-search">

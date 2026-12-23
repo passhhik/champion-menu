@@ -2,14 +2,14 @@ import {isTeam} from "../lib/team.js";
 import {listArchive,daysOf,waitForArchive} from "../lib/menu-archive.js";
 import "./archive.css";
 import {useEffect,useId,useLayoutEffect,useRef,useState} from "react";
-import {CalendarDays,ChevronDown,ChevronLeft,ChevronRight} from "lucide-react";
+import {CalendarDays,CloudOff,LoaderCircle,ChevronDown,ChevronLeft,ChevronRight} from "lucide-react";
 import {todayISO,addDays,addMonths,monthDays,weekIndex,inRange,clampDay} from "../lib/calendar.js";
 
 const months="Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь".split(" ");
 const weekdays="Пн Вт Ср Чт Пт Сб Вс".split(" ");
 const spoken=new Intl.DateTimeFormat("ru-RU",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
 
-export default function MenuDate({value,label,trigger,onChange,onSaved,onSave,browse=false,busy=false}){
+export default function MenuDate({value,label,trigger,onChange,onSaved,browse=false,busy=false}){
   const box=useRef(null),active=useRef(null),panelId=useId();
   const [open,setOpen]=useState(false);
   const [byMonth,setByMonth]=useState(false);
@@ -27,7 +27,7 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,onSave,br
     }).catch(()=>{if(!cancelled)setPhase("offline")});
     return ()=>{cancelled=true};
   },[open,browse]);
-  const today=todayISO(),tomorrow=addDays(today,1);
+  const today=todayISO();
   const year=cursor.slice(0,4),month=Number(cursor.slice(5,7))-1;
   const heading=byMonth?year:months[month]+" "+year;
   const step=byMonth?12:1;
@@ -92,12 +92,14 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,onSave,br
       onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();show()}}} onClick={open?close:show}>
       <CalendarDays/>{label}<ChevronDown/>
     </button>
-    {open&&<div className="menu-calendar" id={panelId} role="dialog" aria-label="Дата меню">
+    {open&&<div className="menu-calendar" id={panelId} role="dialog" aria-label="Дата меню" aria-busy={phase==="loading"}>
       <div className="calendar-top">
         <button className="calendar-month" type="button" aria-label={(byMonth?"К дням, ":"Выбрать месяц и год, ")+heading}
           onClick={()=>setByMonth(!byMonth)}>
           <span aria-live="polite">{heading}</span><ChevronDown className={byMonth?"up":""}/>
         </button>
+        {phase==="loading"&&<LoaderCircle className="spinner" aria-label="Загрузка дат"/>}
+        {phase==="offline"&&<span title="Не удалось обновить даты"><CloudOff aria-label="Не удалось обновить даты"/></span>}
         {arrow(-1)}{arrow(1)}
       </div>
       {byMonth?<div className="calendar-months" onKeyDown={move}>
@@ -114,14 +116,6 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,onSave,br
           aria-pressed={day===value} aria-current={day===today?"date":undefined} data-day={day}
           className={day.slice(0,7)===cursor.slice(0,7)?"":"adjacent"}
           onClick={()=>choose(day)}>{Number(day.slice(8))}</button>)}
-      </div>}
-      {isTeam&&<div className="calendar-note" role="status">
-        {phase==="loading"?"Проверяем даты…":phase==="offline"?"Не удалось обновить даты":dates.length?<><i/>Есть меню</>:"Пока нет сохранённых меню"}
-        {onSave&&<button type="button" onClick={()=>{close();onSave()}}>Сохранить для всех</button>}
-      </div>}
-      {!browse&&<div className="calendar-fast">
-        <button type="button" disabled={!inRange(today)} onClick={()=>choose(today)}>Сегодня</button>
-        <button type="button" disabled={!inRange(tomorrow)} onClick={()=>choose(tomorrow)}>Завтра</button>
       </div>}
     </div>}
   </div>
