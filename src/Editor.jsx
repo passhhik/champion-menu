@@ -4,9 +4,11 @@ import {
   Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Sunrise,Sun,Check,
   Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,FileSpreadsheet,
   X,Trash2,SquarePen,Paperclip,FileText,Image as ImageIcon,
-  Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search
+  Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop
 } from "lucide-react";
 import {cleanPortion,normalizePortions} from "../lib/portions.js";
+import MenuSettings from "./MenuSettings.jsx";
+import {loadSettings} from "../lib/stationery.js";
 import initial from "./example.js";
 import {defaultTheme,openMenu} from "../lib/season.js";
 import {renderMenu} from "../lib/menu-render.js";
@@ -129,19 +131,19 @@ function portionValue(e) {
   return cleanPortion(value);
 }
 
-function Welcome({open,reading,theme,setTheme}){
+function Welcome({info,open,reading,theme,setTheme}){
   const tray=useRef(null);
   const [failed,setFailed]=useState(false);
   const [loading,setLoading]=useState(true);
   useEffect(()=>{
     let cancelled=false;
     setFailed(false);setLoading(true);
-    Promise.all(["lunch","breakfast"].map(k=>renderMenu(initial.menus[k],k,initial.date,theme,1.7))).then(pages=>{
+    Promise.all(["lunch","breakfast"].map(k=>renderMenu(initial.menus[k],k,initial.date,theme,1.7,info))).then(pages=>{
       if(cancelled)return;
       tray.current.replaceChildren(...pages.map(p=>p.canvas));
     }).catch(()=>{if(!cancelled)setFailed(true)}).finally(()=>{if(!cancelled)setLoading(false)});
     return ()=>{cancelled=true};
-  },[theme]);
+  },[theme,info]);
   return <section className="welcome">
     <div className="intro">
       <div className="intro-inner">
@@ -187,7 +189,7 @@ function Summary({model}){
 // A separate, authenticated delivery service can be connected without embedding secrets in the page.
 const mailService=import.meta.env.VITE_MENU_MAIL_URL;
 const mailURL=mailService && /^https:\/\//.test(mailService)?mailService:"";
-function Output({mode,model,close,notify,locate}){
+function Output({info,mode,model,close,notify,locate}){
   const send=mode==="send";
   const meals=Object.keys(labels).filter(k=>model.menus[k]);
   const [chosen,setChosen]=useState(meals);
@@ -209,7 +211,7 @@ function Output({mode,model,close,notify,locate}){
     try{
       const pages=[];
       for(const type of types){
-        const page=await renderMenu(model.menus[type],type,model.date,model.theme,4.17);
+        const page=await renderMenu(model.menus[type],type,model.date,model.theme,4.17,info);
         if(page.issues.length)throw Error(labels[type]+". "+page.issues[0]);
         pages.push(page);
       }
@@ -260,7 +262,7 @@ function Output({mode,model,close,notify,locate}){
     </div>}
   </Dialog>
 }
-function Preview({model,meal,change,onPick,selected}){
+function Preview({info,model,meal,change,onPick,selected}){
   const [zoom,setZoom]=useState(0);
   const [fit,setFit]=useState(.8);
   const [full,setFull]=useState(false);
@@ -277,7 +279,7 @@ function Preview({model,meal,change,onPick,selected}){
     const show=setTimeout(()=>{if(current)setWaiting(true)},320);
     const timer=setTimeout(async()=>{
       try{
-        const page=await renderMenu(menu,meal,model.date,model.theme,2.5);
+        const page=await renderMenu(menu,meal,model.date,model.theme,2.5,info);
         if(!current)return;
         setResult(page);
         mount.current.replaceChildren(page.canvas);
@@ -289,7 +291,7 @@ function Preview({model,meal,change,onPick,selected}){
       }
     },65);
     return ()=>{current=false;clearTimeout(timer);clearTimeout(show)};
-  },[menu,meal,model.date,model.theme,attempt]);
+  },[menu,meal,model.date,model.theme,attempt,info]);
   useEffect(()=>{
     const observer=new ResizeObserver(([{contentRect:b}])=>setFit(Math.max(.3,Math.min((b.width-64)/595,(b.height-56)/842,1.55))));
     observer.observe(stage.current);
@@ -330,6 +332,7 @@ function Preview({model,meal,change,onPick,selected}){
   </section>;
 }
 export default function Editor(){
+  const [info,setInfo]=useState(loadSettings);
   const [model,setModel]=useState(()=>openMenu(initial));
   const uploadTheme=useRef(null);
   const [welcome,setWelcome]=useState(true);
@@ -521,6 +524,7 @@ export default function Editor(){
       <span className="rule"/><h1>Редактор меню</h1>
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
+        <button className="btn info-open" disabled={reading} onClick={()=>setModal({kind:"settings"})} title="Шапка и подвал" aria-label="Шапка и подвал"><PanelTop/><span>Шапка и подвал</span></button>
         {!welcome&&<>
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
         <span className="rule"/>
@@ -529,7 +533,7 @@ export default function Editor(){
         </>}
       </div>
     </header>
-    {welcome?<Welcome theme={model.theme} setTheme={chooseTheme} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace">
+    {welcome?<Welcome info={info} theme={model.theme} setTheme={chooseTheme} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace">
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
@@ -607,11 +611,12 @@ export default function Editor(){
           <IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>
         </div>
       </section>
-      <Preview model={model} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
+      <Preview info={info} model={model} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
     </div>}
 
+    {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Шапка и подвал обновлены")}}/>}
     {modal?.kind==="item"&&<EntryEditor params={modal} menus={menu} close={close} save={saveItem}/>}
-    {["download","send"].includes(modal?.kind)&&<Output mode={modal.kind} model={model} active={meal} close={close} notify={notify} locate={locate}/>}
+    {["download","send"].includes(modal?.kind)&&<Output info={info} mode={modal.kind} model={model} active={meal} close={close} notify={notify} locate={locate}/>}
     {modal?.kind==="forget"&&<Dialog title="Удалить черновик?" close={close}>
       <p>Все правки меню за {displayDate(model.date)} будут удалены из этого браузера. Исходный Excel и скачанные файлы останутся на компьютере.</p>
       <div className="bottom"><button className="btn" onClick={close}>Отмена</button><button className="btn primary" onClick={forget}>Удалить черновик</button></div>
