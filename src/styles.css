@@ -268,3 +268,12 @@ dialog:has(.info-editor){width:min(704px,94vw)}
 .info-reset:hover{color:var(--ink)}
 .info-editor .error{font-size:.95rem;padding:8px 12px}
 @media(max-height:735px){dialog:has(.info-editor) .modal{padding-block:15px}.info-toolbar,.modal:has(.info-editor) .modal-head{margin-bottom:10px}.info-content,.info-bottom{margin-block:10px;gap:8px}.info-bottom{padding-top:10px}}
+
+.info-schedule{min-width:0}
+.info-schedule legend{font-size:1.04rem;margin-bottom:6px}
+.info-columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:7px 9px;margin-top:10px}
+.info-columns span{font-size:.94rem;color:#676a71}
+.info-columns input{min-width:0;font-variant-numeric:tabular-nums}
+.info-qr a{color:var(--ink);display:inline-block;margin:4px 0;text-underline-offset:3px}
+.schedule-band canvas{width:170%;margin-left:-3%}
+@media(max-height:780px){.info-schedule textarea{min-height:56px;padding-block:5px}.form .info-columns input:not([type=checkbox]){padding-block:7px}.schedule-band canvas{width:165%}}
