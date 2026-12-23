@@ -339,3 +339,25 @@ dialog:has(.lex){width:min(800px,94vw)}
 .team-versions>div,.team-versions button{text-align:left;justify-content:flex-start;overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:12px 6px}
 .team-versions button:hover:not(:disabled){background:#fff6ee}
 .team-versions button small{margin-top:0}
+
+.lex-tools label,.lex-tools input{min-width:0}
+.lex-tools select,.journal select{font:inherit;border-radius:9px;min-height:41px;border:1px solid var(--line);background:white;padding:0 9px;max-width:205px}
+.lex-section{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:1;font-weight:600;font-size:1rem;line-height:1.15;background:#fff4ea;color:#9c380c;padding:7px 10px;border-radius:6px;margin:0}
+.lex-section span{font-size:.87em;font-weight:400}
+.lex-top .link{display:inline-flex;align-items:center;white-space:nowrap}
+.lex-top>div{gap:13px}
+.journal .link,.journal-filters,.journal-line,.journal-list summary{display:flex;align-items:center;gap:10px}
+.journal-filters small{margin-left:auto;color:var(--muted)}
+.journal-list{height:clamp(145px,calc(100dvh - 320px),440px);overflow:auto;overscroll-behavior:contain;margin-top:12px}
+.journal-line,.journal-list summary{padding:11px 4px;border-bottom:1px solid var(--line);gap:16px;overflow-wrap:anywhere}
+.journal-list time{white-space:nowrap;font-size:.88rem;color:var(--muted)}
+.journal-list b{font-weight:550}
+.journal-list small{display:block;color:var(--muted);font-size:.94rem;line-height:1.25;margin-top:2px}
+.journal-list summary{cursor:pointer}
+.journal-list summary:after{content:"＋";margin-left:auto;color:#ba440b}
+.journal-list details[open] summary:after{content:"−"}
+.journal-list details p{margin:0;padding:8px 12px;background:#fff6ef;overflow-wrap:anywhere}
+.journal-list .muted,.journal .muted{margin:12px 0}
+
+dialog:has(.journal){width:min(800px,94vw)}
+.journal .muted{line-height:1.25}

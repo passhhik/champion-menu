@@ -1,3 +1,4 @@
+import {logMenu,logEdit,record} from "../lib/journal.js";
 import {isTeam,messages,snapshot as teamSnapshot,startTeam,subscribe,syncNow} from "../lib/team.js";
 import {useSyncExternalStore} from "react";
 
@@ -221,6 +222,7 @@ function Output({info,mode,model,close,notify,locate}){
         pages.push(page);
       }
       const files=await makeFiles(pages,format,model.date);
+      if(!model.example)record("Выгрузка",{date:model.date,meal:types.map(k=>labels[k]).join(", "),message:"Подготовлено · "+format.toUpperCase(),theme:model.theme});
       if(draft){
         download(await makeDraft(files,model.date));
         notify("Откройте скачанное письмо в почтовой программе и нажмите «Отправить».");
@@ -286,10 +288,12 @@ function Preview({info,openSpacing,model,meal,change,onPick,selected}){
       try{
         const page=await renderMenu(menu,meal,model.date,model.theme,2.5,info);
         if(!current)return;
+        if(!model.example&&(page.issues.length||page.compact))record("Макет",{date:model.date,meal:labels[meal],message:page.issues.join(" ")||"Плотная верстка",theme:model.theme});
         setResult(page);
         mount.current.replaceChildren(page.canvas);
       }catch(e){
         if(!current)return;
+        if(!model.example)record("Макет",{date:model.date,meal:labels[meal],message:errorMessage(e),theme:model.theme});
         setResult(null);mount.current.replaceChildren();setProblem(errorMessage(e));
       }finally{
         clearTimeout(show);if(current)setWaiting(false);
@@ -358,6 +362,7 @@ export default function Editor(){
     const {item,original,history}=pending;
     if(item.title.trim()===original.title.trim()&&item.sub.trim()===original.sub.trim())return;
     try{
+      logEdit(pending.date||model.date,pending.meal||meal,original,item);
       const delta=remember(correction(item.origin,item));
       if(delta){history.delta=delta;notify(isTeam?"Правка записана на устройстве": "Исправление сохранено в словаре")}
     }catch{notify("Меню изменено, но запись в словарь не сохранилась.","warn")}
@@ -499,6 +504,7 @@ export default function Editor(){
     setCollapsed(c=>c.filter(i=>i!==si));setModal(null);
   }
   function accept(next){
+    logMenu(next,issuesFor);
     if(!model.example)snapshot(next);else{setModel(next);past.current=[];future.current=[]}
     setWelcome(false);setFind("");setSearching(false);setMeal(next.menus.breakfast?"breakfast":"lunch");
     setCollapsed([]);setModal(null);if(scroll.current)scroll.current.scrollTop=0;
@@ -531,7 +537,7 @@ export default function Editor(){
       const next=normalizePortions({...parsed,theme:uploadTheme.current??defaultTheme(),filename:f.name,example:false});
       if(!model.example)setModal({kind:"replace",next});
       else accept(next);
-    }catch(e){setModal({kind:"error",message:errorMessage(e)})}
+    }catch(e){record("Ошибка загрузки",{message:errorMessage(e)});setModal({kind:"error",message:errorMessage(e)})}
     finally{setReading(false)}
   }
   function forget(){
@@ -634,7 +640,7 @@ export default function Editor(){
                     changed=target;
                   }
                 },id+attr+index);
-                if(changed)pendingWord.current={item:changed,original:pendingWord.current?.original||item,history:past.current.at(-1)};
+                if(changed)pendingWord.current={date:model.date,meal,item:changed,original:pendingWord.current?.original||item,history:past.current.at(-1)};
               };
               const editItem=()=>{setPopup(null);setModal({kind:"item",item,si,ii})};
               return <div className="dish cols" key={id}

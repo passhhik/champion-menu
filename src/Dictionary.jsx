@@ -1,3 +1,6 @@
+import Journal from "./Journal.jsx";
+import {Fragment} from "react";
+import {NotebookText} from "lucide-react";
 import {useEffect,useSyncExternalStore} from "react";
 import {isTeam,subscribe,snapshot} from "../lib/team.js";
 import TeamTools from "./TeamTools.jsx";
@@ -36,6 +39,8 @@ export default function Dictionary({catalog,Dialog,close}){
   const file=useRef(),list=useRef();
   const team=useSyncExternalStore(subscribe,snapshot);
   const [history,setHistory]=useState(null);
+  const [journal,setJournal]=useState(false);
+  const [section,setSection]=useState("");
   useEffect(()=>{
     if(isTeam&&!edit&&!pending&&!remove){
       try{setState(readDictionary())}catch{setError("Не удалось прочитать локальную копию.")}
@@ -43,10 +48,16 @@ export default function Dictionary({catalog,Dialog,close}){
   },[team,edit,pending,remove]);
   if(!state)return <Dialog title="Словарь" close={close}><p role="alert">Не удалось прочитать словарь. Проверьте доступ к хранилищу браузера. Данные сохранены без изменений.</p></Dialog>;
   const {user,enabled}=state;
-  const rows=entries(user,catalog,tab).filter(r=>(!mine||r.mine)&&
+  if(journal)return <Dialog title="Журнал меню" close={()=>setJournal(false)}><Journal sections={catalog.sections} back={()=>setJournal(false)}/></Dialog>;
+  const matched=entries(user,catalog,tab).filter(r=>(!mine||r.mine)&&
     dictKey([r.from,r.title,r.sub,r.group].join(" ")).includes(dictKey(query)));
+  const groups=new Map();
+  const rows=tab!=="dishes"?matched:matched.filter(r=>{
+    groups.set(r.group,(groups.get(r.group)||0)+1);
+    return !section||r.group===section;
+  }).sort((a,b)=>a.group.localeCompare(b.group,"ru")||a.title.localeCompare(b.title,"ru")||a.from.localeCompare(b.from,"ru"));
   function clear(){setEdit(null);setRemove(null);setPending(null);setError("");setNotice("")}
-  function resetFilter(){setQuery("");setMine(false);if(list.current)list.current.scrollTop=0}
+  function resetFilter(){setSection("");setQuery("");setMine(false);if(list.current)list.current.scrollTop=0}
   function save(next,message,on=enabled){
     try{
       if(JSON.stringify(readDictionary())!==JSON.stringify(state))throw Error("Словарь уже изменился. Откройте его заново.");
@@ -131,6 +142,7 @@ export default function Dictionary({catalog,Dialog,close}){
         <label title="Запоминать названия и описания после редактирования"><input type="checkbox" checked={enabled}
           onChange={e=>save(user,e.target.checked?"Запоминание включено":"Новые правки не запоминаются",e.target.checked)}/>Запоминать исправления</label>
         <div><input ref={file} hidden type="file" accept=".json,application/json" onChange={e=>read(e.currentTarget)}/>
+        <button className="link" onClick={()=>setJournal(true)}><NotebookText/>Журнал</button>
         <button className="link" onClick={()=>file.current.click()}><Upload/>Импорт</button>
         <button className="link" disabled={!countEntries(user)} title="Скачать записи в JSON" onClick={download}><Download/>Экспорт</button></div>
       </div>
@@ -139,16 +151,16 @@ export default function Dictionary({catalog,Dialog,close}){
         <button key={k} aria-pressed={tab===k} onClick={()=>{clear();resetFilter();setTab(k)}}>{v}</button>)}</div>
         {tab!=="merges"&&<label><input type="checkbox" checked={mine} onChange={e=>{setMine(e.target.checked);list.current.scrollTop=0}}/>{isTeam?"Только общие":"Только мои"}</label>}
       </div>
-      <div className="lex-tools"><label><Search/><input type="search" aria-label="Поиск в словаре" placeholder="Поиск в словаре" value={query} onChange={e=>{setQuery(e.target.value);list.current.scrollTop=0}}/></label>
-        {tab!=="merges"&&<button className="btn" onClick={()=>{clear();setEdit({from:"",title:"",sub:"",scope:""})}}><Plus/>Добавить</button>}
+      <div className="lex-tools">{tab==="dishes"&&<select aria-label="Группа блюд" value={section} onChange={e=>{setSection(e.target.value);list.current.scrollTop=0}}><option value="">Все разделы · {matched.length}</option>{[...new Set([...Object.values(catalog.sections),"Все разделы",section])].filter(k=>k&&(groups.has(k)||section===k)).sort((a,b)=>a.localeCompare(b,"ru")).map(k=><option value={k} key={k}>{k==="Все разделы"?"Без привязки":k} · {groups.get(k)||0}</option>)}</select>}<label><Search/><input type="search" aria-label="Поиск в словаре" placeholder="Поиск в словаре" value={query} onChange={e=>{setQuery(e.target.value);list.current.scrollTop=0}}/></label>
+        {tab!=="merges"&&<button className="btn" onClick={()=>{clear();setEdit({from:"",title:"",sub:"",scope:Object.keys(catalog.sections).find(k=>catalog.sections[k]===section)||""})}}><Plus/>Добавить</button>}
       </div>
-      <div className="lex-list" ref={list}>{rows.map(r=><div key={String(!!r.mine)+r.key} className="lex-row">
+      <div className="lex-list" ref={list}>{rows.map((r,i)=><Fragment key={String(!!r.mine)+r.key}>{tab==="dishes"&&rows[i-1]?.group!==r.group&&<h3 className="lex-section">{r.group==="Все разделы"?"Без привязки":r.group}<span>{groups.get(r.group)}</span></h3>}<div className="lex-row">
         <div>{r.from}<small>{[r.group,r.mine?(isTeam?"Общая запись":"Моя запись"):"Встроено"].filter(Boolean).join(" · ")}</small></div><ArrowRight/>
         <div>{r.title}{r.sub&&<small>{r.sub}</small>}</div>
         <div>{!r.built&&<button className="icon" title={r.mine?"Изменить":"Создать свою версию"} aria-label={"Изменить "+r.from} onClick={()=>{clear();setEdit(r)}}><SquarePen/></button>}
         {r.mine&&<button className="icon" title="Удалить" aria-label={"Удалить "+r.from} onClick={()=>{clear();setRemove(r)}}><Trash2/></button>}</div>
-      </div>)}
-      {!rows.length&&<p className="muted">{query?"Ничего не найдено":tab==="merges"?"Здесь появятся исправления объединённых позиций, например вариантов чая или компота.":"Личных записей пока нет"}</p>}</div>
+      </div></Fragment>)}
+      {!rows.length&&<p className="muted">{query||section?"Ничего не найдено":tab==="merges"?"Здесь появятся исправления объединённых позиций, например вариантов чая или компота.":"Личных записей пока нет"}</p>}</div>
       <div className="lex-foot"><small role="status">{notice||"Записей в списке · "+rows.length}</small><button className="btn primary" onClick={close}>Готово</button></div>
       </>}
     </div>}
