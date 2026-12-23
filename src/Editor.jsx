@@ -1,3 +1,5 @@
+import Archive from "./ArchiveDialog.jsx";
+import {saveArchive,archiveProblem} from "../lib/menu-archive.js";
 import {MailSettings} from "./PrintMail.jsx";
 import {configured,readMail,submitPrint} from "../lib/print-mail.js";
 import Version from "./Version.jsx";
@@ -345,12 +347,13 @@ async function renderFiles(model,info,types){
   return makeFiles(pages,"jpg",model.date);
 }
 
-function Output({info,model,close,notify,locate}){
+function Output({info,model,close,notify,locate,archiveFiles}){
   const meals=Object.keys(labels).filter(k=>model.menus[k]);
   const [chosen,setChosen]=useState(meals);
   const format="jpg";
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState("");
+  const [archived,setArchived]=useState("");
   const [jpg,setJpg]=useState(null);
   const [requested,setRequested]=useState([]);
   const types=meals.filter(k=>chosen.includes(k));
@@ -362,6 +365,10 @@ function Output({info,model,close,notify,locate}){
     try{
       const files=await renderFiles(model,info,types);
       if(!model.example)record("Выгрузка",{date:model.date,meal:types.map(k=>labels[k]).join(", "),message:"Подготовлено · "+format.toUpperCase(),theme:model.theme});
+      if(isTeam&&!model.example){
+        setArchived("Сохраняем в общий архив…");
+        archiveFiles(types,files).then(ok=>setArchived(ok?"Сохранено в общем архиве":"Копия не сохранена. Повторите сохранение через календарь."));
+      }
       if(files.length>1){
         files.forEach(download);
         setJpg(files);
@@ -375,9 +382,10 @@ function Output({info,model,close,notify,locate}){
     finally{setBusy(false)}
   }
   return <Dialog busy={busy} title="Скачать меню" close={close}>
-    {jpg?<div className="form"><p>Если браузер заблокировал загрузку, скачайте недостающий файл отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
+    {jpg?<div className="form">{archived&&<p role="status">{archived}</p>}<p>Если браузер заблокировал загрузку, скачайте недостающий файл отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
     <div className="form">
       <div className="muted">{displayDate(model.date)} · {themes[model.theme]} оформление</div>
+      {isTeam&&<p className="helper">Выбранные страницы сохранятся в общем архиве меню.</p>}
       <fieldset disabled={busy} className="export-meals"><legend>Файлы JPG</legend>
         {meals.map(k=><label className="option" key={k}>
           <input type="checkbox" checked={chosen.includes(k)} onChange={e=>setChosen(e.target.checked?[...chosen,k]:chosen.filter(n=>n!==k))}/>
@@ -477,7 +485,7 @@ export default function Editor(){
   const [searching,setSearching]=useState(false);
   const searchRef=useRef(null);
   const [meal,setMeal]=useState("breakfast");
-  const [modal,setModal]=useState(null);
+  const [modal,setModal]=useState(()=>isTeam&&location.pathname.endsWith("/archive.html")?{kind:"archive"}:null);
   const pendingWord=useRef(null);
   function flushWord(){
     const pending=pendingWord.current;
@@ -696,10 +704,24 @@ export default function Editor(){
   const direct=isTeam&&configured;
   const [mailBusy,setMailBusy]=useState(false);
   const sending=useRef(false);
-  const mailFiles=()=>renderFiles(model,info,Object.keys(labels).filter(k=>model.menus[k]));
+  const allMeals=Object.keys(labels).filter(k=>model.menus[k]);
+  const mailFiles=()=>renderFiles(model,info,allMeals);
+  function archiveFiles(types,files){
+    if(model.example||!isTeam)return;
+    return saveArchive(model.date,types,files).then(()=>true,e=>{
+      notify(archiveProblem(e)+" Сохраните меню повторно через календарь.","warn");
+      return false;
+    });
+  }
+  async function saveCurrent(){
+    const files=await mailFiles();
+    try{await saveArchive(model.date,allMeals,files)}
+    catch(e){throw Error(archiveProblem(e))}
+  }
   async function downloadDraft(settings){
     const files=await mailFiles();
     download(await makeDraft(files,model.date,settings.signature,settings.template));
+    archiveFiles(allMeals,files);
   }
   async function openMail(){
     if(sending.current||reading||model.example)return;
@@ -715,6 +737,7 @@ export default function Editor(){
       const files=await mailFiles();
       if(teamSnapshot().phase!=="ready")throw Error("Нет подключения к архиву.");
       await submitPrint(model.date,files,settings);
+      archiveFiles(allMeals,files);
       notify("Письмо принято к отправке на press@fcpsr.ru");
     }catch(error){notify(errorMessage(error),"warn")}
     finally{sending.current=false;setMailBusy(false)}
@@ -753,6 +776,7 @@ export default function Editor(){
       <span className="rule"/><Version/>
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
+        {welcome&&isTeam&&<button className="btn upload" disabled={reading} onClick={()=>setModal({kind:"archive"})}><CalendarDays/>Архив меню</button>}
         <Dropdown label="Настройки" className="btn settings-trigger" disabled={reading} align={welcome?"right":"left"}
           title="Настройки" options={[
             {label:isTeam?"Архив всех блюд":"Личный словарь",icon:<BookOpen/>,action:openDictionary},
@@ -776,7 +800,7 @@ export default function Editor(){
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
-            <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker}
+            <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} onArchive={isTeam?()=>setModal({kind:"archive"}):null}
               onChange={date=>snapshot({...model,date})}/>
             <div className="editor-search">
               <IconButton title="Поиск по блюдам (Ctrl / ⌘ + F)" onClick={()=>{setSearching(!searching);setFind("");requestAnimationFrame(()=>searchRef.current?.focus())}}><Search/></IconButton>
@@ -871,7 +895,9 @@ export default function Editor(){
     {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Макет обновлён")}}/>}
     {modal?.kind==="fixDish"&&<FixDish check={modal.check} save={confirmDish} close={close}/>}
     {modal?.kind==="item"&&<EntryEditor params={modal} meal={meal} model={model} info={info} menus={menu} close={close} save={saveItem}/>}
-    {modal?.kind==="download"&&<Output info={info} model={model} close={close} notify={notify} locate={locate}/>}
+    {modal?.kind==="archive"&&<Archive close={close} download={download} displayDate={displayDate} initialMeal={meal}
+      initialDay={welcome?null:model.date} saveCurrent={welcome||model.example?null:saveCurrent}/>}
+    {modal?.kind==="download"&&<Output archiveFiles={archiveFiles} info={info} model={model} close={close} notify={notify} locate={locate}/>}
     {modal?.kind==="mailSettings"&&<MailSettings Dialog={Dialog} close={close} notify={notify} direct={direct}
       date={welcome?null:model.date} onDraft={welcome||model.example?null:downloadDraft}/>}
     {modal?.kind==="forget"&&<Dialog title="Удалить черновик?" close={close}>
