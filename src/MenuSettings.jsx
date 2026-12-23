@@ -1,8 +1,6 @@
-import {lunchOptions} from "../lib/lunch-layout.js";
 import {useState,useRef,useEffect} from "react";
 import {Upload, RotateCcw} from "lucide-react";
 import {defaults,storeSettings,readQR,taplink} from "../lib/stationery.js";
-import {breakfastOptions} from "../lib/breakfast-layout.js";
 import {unsupported} from "../lib/menu-title.js";
 import {renderMenu} from "../lib/menu-render.js";
 
@@ -88,7 +86,7 @@ export default function MenuSettings({Dialog,value,initialMeal,theme,date,close,
   }
   const noTitle=Object.keys(meals).find(k=>!draft[k+"Title"].trim());
   if(noTitle)errors.push("Заполните заголовок для меню «"+meals[noTitle]+"».");
-  const reset=()=>{setDraft({...defaults,...breakfastOptions(value),...lunchOptions(value)});setProblem("");setPreviewError("")};
+  const reset=()=>{setDraft({...defaults});setProblem("");setPreviewError("")};
   return <Dialog title="Шапка и подвал" busy={busy} close={close}>
     <div className="info-editor">
       <div className="info-toolbar">

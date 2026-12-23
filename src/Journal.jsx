@@ -1,3 +1,4 @@
+import Dropdown from "./Dropdown.jsx";
 import {useEffect,useState} from "react";
 import {ArrowLeft,Download} from "lucide-react";
 import {isTeam} from "../lib/team.js";
@@ -43,12 +44,10 @@ export default function Journal({back,sections}){
     <button className="btn primary" onClick={download} disabled={!all.length}><Download/>Скачать период в JSON</button></div>
     <p className="muted">{isTeam?"Правки команды из последних 50 версий словаря. ":""}Загрузки, предупреждения и правки меню с этого устройства за последние 35 дней. Файл можно передать на разбор вручную.</p>
     <div className="journal-filters">
-      <select aria-label="Период журнала" value={period} onChange={e=>{setPeriod(e.target.value);setFilter("")}}>
-        <option value="7">Последние 7 дней</option><option value="previous">Прошлая неделя</option>
-        <option value="14">Последние 14 дней</option><option value="30">Последние 30 дней</option>
-      </select>
-      <select aria-label="События" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Все события</option>
-        {[...new Set(all.map(r=>r.kind))].map(k=><option key={k}>{k}</option>)}</select>
+      <Dropdown label="Период журнала" value={period} onChange={v=>{setPeriod(v);setFilter("")}}
+        options={[["7","Последние 7 дней"],["previous","Прошлая неделя"],["14","Последние 14 дней"],["30","Последние 30 дней"]].map(([value,label])=>({value,label}))}/>
+      <Dropdown label="События" value={filter} onChange={setFilter}
+        options={[{value:"",label:"Все события"},...[...new Set(all.map(r=>r.kind))].map(label=>({label,value:label}))]}/>
       {data&&<small>{formatDate(data.from)} — {formatDate(data.to-1)}</small>}
     </div>
     {data?.notes.map(n=><p role="alert" key={n}>{n}</p>)}

@@ -1,3 +1,4 @@
+import Dropdown from "./Dropdown.jsx";
 import Journal from "./Journal.jsx";
 import {Fragment,useMemo} from "react";
 import {categories,dishesFor,matchingDishes} from "../lib/catalog.js";
@@ -155,9 +156,10 @@ export default function Dictionary({catalog,Dialog,close}){
   return <Dialog title={edit?tabs[tab]+" · "+(edit.mine?"Изменить":"Новая запись"):remove?"Удалить запись?":pending?"Импорт словаря":isTeam?"Общий словарь":"Словарь"} close={edit||pending||remove?clear:history?()=>setHistory(null):close}>
     {error&&<p className="error" role="alert">{error}</p>}
     {edit?<form className="form lex-edit" onSubmit={submit}>
-      {tab==="dishes"&&<label>Раздел<select aria-label="Раздел" value={edit.scope||""} onChange={e=>setEdit({...edit,scope:e.target.value})}>
-        <option value="">Все разделы</option>
-        {Object.entries(catalog.sections).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}
+      {tab==="dishes"&&<div className="field-block">Раздел
+        <Dropdown label="Раздел" value={edit.scope||""} onChange={scope=>setEdit({...edit,scope})}
+          options={[{value:"",label:"Все разделы"},...Object.entries(catalog.sections).map(([value,label])=>({value,label}))]}/>
+      </div>}
       {tab==="merges"?<p>{edit.group} · {edit.from}</p>:field("from",tab==="dishes"?"Название из Excel":"Опечатка",tab==="dishes"?500:100)}
       {field("title",tab==="typos"?"Исправление":"Название в меню",tab==="typos"?120:220)}
       {tab!=="typos"&&field("sub","Описание",320,false)}

@@ -1,3 +1,4 @@
+import Dropdown from "./Dropdown.jsx";
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ChevronLeft,ChevronRight,CalendarDays,Download,Copy,Archive,Maximize2,ArrowUpRight,Check,X,LoaderCircle} from 'lucide-react';
@@ -110,9 +111,10 @@ function ArchivePreview(){
   async function download(){
     setBusy(true);
     try{
-      const [file]=await makeFiles(await draw(4.17),'pdf',entry.date);
+      for(const file of await makeFiles(await draw(3),'jpg',entry.date)){
       const link=document.createElement('a');link.href=URL.createObjectURL(file);link.download='Образец — '+file.name;
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      }
     }catch(e){setError(e.message)}finally{setBusy(false)}
   }
   function publish(){
@@ -130,13 +132,12 @@ function ArchivePreview(){
         <div className="archive-bar">
           <div><h2>{readable(entry.date)}</h2>
             <div className="version">{draft?<span>Черновик · копия за {readable(date)}</span>:<>
-              <select value={version} aria-label="Версия меню" onChange={e=>{setVersion(+e.target.value);setMessage('')}}>
-                {db[date].map((item,i)=><option key={i} value={i}>Версия {i+1} · {item.time}{i===db[date].length-1?' · актуальная':''}</option>)}
-              </select></>}</div>
+              <Dropdown label="Версия меню" value={version} onChange={i=>{setVersion(i);setMessage('')}}
+                options={db[date].map((item,i)=>({value:i,label:'Версия '+(i+1)+' · '+item.time+(i===db[date].length-1?' · актуальная':'')}))}/></>}</div>
           </div>
           <div className="actions">{draft?<><button className="btn" onClick={()=>setDraft(null)}>Отмена</button><button className="btn primary" onClick={()=>setModal('publish')} disabled={!pages.length}><Archive/>Сохранить в архив</button></>:
             <><button className="btn" onClick={()=>{setCopyDate('');setModal('copy')}}><Copy/>Создать копию</button>
-            <button className="btn primary" disabled={busy||!pages.length} onClick={download}>{busy?<LoaderCircle className="spinner"/>:<Download/>}Скачать PDF</button></>}</div>
+            <button className="btn primary" disabled={busy||!pages.length} onClick={download}>{busy?<LoaderCircle className="spinner"/>:<Download/>}Скачать</button></>}</div>
         </div>
         <div className="archive-pages">
           {error?<p role="alert" className="error">{error}</p>:!pages.length?<LoaderCircle className="spinner"/>:pages.map(page=><Sheet key={page.type} page={page} open={()=>setModal(page)}/>)}
