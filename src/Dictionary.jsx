@@ -1,6 +1,5 @@
 import Journal from "./Journal.jsx";
 import {Fragment} from "react";
-import {NotebookText} from "lucide-react";
 import {useEffect,useSyncExternalStore} from "react";
 import {isTeam,subscribe,snapshot} from "../lib/team.js";
 import TeamTools from "./TeamTools.jsx";
@@ -40,6 +39,18 @@ export default function Dictionary({catalog,Dialog,close}){
   const team=useSyncExternalStore(subscribe,snapshot);
   const [history,setHistory]=useState(null);
   const [journal,setJournal]=useState(false);
+  useEffect(()=>{
+    if(!state||edit||pending||remove||history||journal)return;
+    function openJournal(event){
+      if(event.defaultPrevented||event.repeat||event.isComposing||event.ctrlKey||event.metaKey)return;
+      if(event.altKey&&event.shiftKey&&event.code==="KeyJ"){
+        event.preventDefault();
+        setJournal(true);
+      }
+    }
+    window.addEventListener("keydown",openJournal);
+    return ()=>window.removeEventListener("keydown",openJournal);
+  },[!!state,edit,pending,remove,history,journal]);
   const [section,setSection]=useState("");
   useEffect(()=>{
     if(isTeam&&!edit&&!pending&&!remove){
@@ -142,7 +153,6 @@ export default function Dictionary({catalog,Dialog,close}){
         <label title="Запоминать названия и описания после редактирования"><input type="checkbox" checked={enabled}
           onChange={e=>save(user,e.target.checked?"Запоминание включено":"Новые правки не запоминаются",e.target.checked)}/>Запоминать исправления</label>
         <div><input ref={file} hidden type="file" accept=".json,application/json" onChange={e=>read(e.currentTarget)}/>
-        <button className="link" onClick={()=>setJournal(true)}><NotebookText/>Журнал</button>
         <button className="link" onClick={()=>file.current.click()}><Upload/>Импорт</button>
         <button className="link" disabled={!countEntries(user)} title="Скачать записи в JSON" onClick={download}><Download/>Экспорт</button></div>
       </div>
