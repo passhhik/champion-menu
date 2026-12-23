@@ -7,7 +7,7 @@ import {renderMenu} from "../lib/menu-render.js";
 const meals={breakfast:"Завтрак",lunch:"Обед"};
 const tabs={head:"Шапка",foot:"Подвал",qr:"QR-код"};
 
-export default function MenuSettings({Dialog,value,initialMeal,theme,date,close,save}){
+export default function MenuSettings({temporary=false,Dialog,value,initialMeal,theme,date,close,save}){
   const [draft,setDraft]=useState(value);
   const [meal,setMeal]=useState(initialMeal);
   const [tab,setTab]=useState("head");
@@ -49,7 +49,7 @@ export default function MenuSettings({Dialog,value,initialMeal,theme,date,close,
   }
   function apply(){
     const next=Object.fromEntries(Object.entries(draft).map(([k,v])=>[k,typeof v==="string"?v.trim():v]));
-    try{storeSettings(next)}
+    try{if(!temporary)storeSettings(next)}
     catch{setProblem("Не удалось сохранить настройки. Проверьте свободное место и доступ к хранилищу браузера.");return}
     save(next);
   }

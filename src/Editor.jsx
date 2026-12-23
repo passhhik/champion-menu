@@ -1,5 +1,5 @@
-import Archive from "./ArchiveDialog.jsx";
-import {saveArchive,archiveProblem} from "../lib/menu-archive.js";
+import LeaveMenu from "./ArchiveDialog.jsx";
+import {saveArchive,archiveProblem,openDay,versionsOf,readPage,listArchive} from "../lib/menu-archive.js";
 import {MailSettings} from "./PrintMail.jsx";
 import {configured,readMail,submitPrint} from "../lib/print-mail.js";
 import Version from "./Version.jsx";
@@ -31,6 +31,7 @@ import {makeFiles,makeDraft,jpgName} from "../lib/exports.js";
 const labels={breakfast:"Завтрак",lunch:"Обед"};
 const themes={regular:"Обычное",holiday:"Новогоднее"};
 const storageKey=isTeam?"champion.menu.staff.v1":"champion.menu.github.v2";
+const editingKey=storageKey+".byDate";
 const blankItem=()=>({title:"",sub:"",rows:[{weight:"",price:""}]});
 
 const count=menu=>menu.sections.reduce((sum,s)=>sum+s.items.length,0);
@@ -340,7 +341,7 @@ async function renderFiles(model,info,types){
   if(issue)throw Error(issue);
   const pages=[];
   for(const type of types){
-    const page=await renderMenu(model.menus[type],type,model.date,model.theme,3,info);
+    const page=await renderMenu(model.menus[type],type,model.date,model.menus[type].theme??model.theme,3,model.menus[type].info??info);
     if(page.issues.length)throw Error(labels[type]+". "+page.issues[0]);
     pages.push(page);
   }
@@ -477,7 +478,7 @@ function Preview({info,model,meal,change,onPick,selected}){
 }
 export default function Editor(){
   useEffect(startTeam,[]);
-  const [info,setInfo]=useState(loadSettings);
+  const [preferences,setInfo]=useState(loadSettings);
   const [model,setModel]=useState(()=>openMenu(initial));
   const uploadTheme=useRef(null);
   const [welcome,setWelcome]=useState(true);
@@ -485,7 +486,9 @@ export default function Editor(){
   const [searching,setSearching]=useState(false);
   const searchRef=useRef(null);
   const [meal,setMeal]=useState("breakfast");
-  const [modal,setModal]=useState(()=>isTeam&&location.pathname.endsWith("/archive.html")?{kind:"archive"}:null);
+  const [modal,setModal]=useState(null);
+  const original=useRef(null);
+  const [switching,setSwitching]=useState(false);
   const pendingWord=useRef(null);
   function flushWord(){
     const pending=pendingWord.current;
@@ -526,6 +529,9 @@ export default function Editor(){
   const past=useRef([]),future=useRef([]),typing=useRef(null),drag=useRef(null);
   const upload=useRef(null),datePicker=useRef(null),scroll=useRef(null),lastFlash=useRef(null);
   const menu=model.menus[meal];
+  const info=menu.info??preferences;
+  const current=menu.theme?{...model,theme:menu.theme}:model;
+  const versions=versionsOf(model.versions||[],model.date,meal);
   const problems=issuesFor(menu);
   const checks=checksFor(menu);
   const notify=(message,kind="ok")=>{clearTimeout(lastFlash.current);setFlash({message,kind});lastFlash.current=setTimeout(()=>setFlash(""),4400)};
@@ -533,7 +539,7 @@ export default function Editor(){
     if(model.example)return;
     try{
       const time=new Date();
-      localStorage.setItem(storageKey,JSON.stringify({...model,savedAt:time.toISOString()}));
+      localStorage.setItem(model.archived?editingKey:storageKey,JSON.stringify({...model,savedAt:time.toISOString()}));
       lastWritten.current=model;
       setSavedTime(time.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}));
       setStorage("saved");
@@ -541,9 +547,12 @@ export default function Editor(){
   }
   useEffect(()=>{
     try{
-      const stored=JSON.parse(localStorage.getItem(storageKey));
+      const primary=JSON.parse(localStorage.getItem(storageKey));
+      const working=isTeam&&JSON.parse(localStorage.getItem(editingKey));
+      const stored=working?.archived&&working?.menus?working:primary;
+      if(stored?.archived&&primary?.menus)original.current={model:primary,meal:primary.menus.breakfast?"breakfast":"lunch"};
       if(stored?.menus&&!stored.example&&(stored.menus.lunch||stored.menus.breakfast)){
-        const draft=openMenu(stored);
+        const draft=stored.archived?stored:openMenu(stored);
         normalizePortions(draft);
         Object.values(draft.menus).forEach(restoreChecks);
         lastWritten.current=draft;
@@ -582,7 +591,7 @@ export default function Editor(){
       past.current=[...past.current.slice(-39),{model,meal}];
     }
     typing.current=field;future.current=[];
-    setModel(next);
+    setModel(next.archived?{...next,dirty:true}:next);
   }
   function edit(change,field){
     const next=structuredClone(model);
@@ -659,7 +668,8 @@ export default function Editor(){
   }
   function accept(next){
     logMenu(next,issuesFor);
-    if(!model.example)snapshot(next);else{setModel(next);past.current=[];future.current=[]}
+    if(model.archived){localStorage.removeItem(editingKey);original.current=null;setModel(next);past.current=[];future.current=[]}
+    else if(!model.example)snapshot(next);else{setModel(next);past.current=[];future.current=[]}
     setWelcome(false);setFind("");setSearching(false);setMeal(next.menus.breakfast?"breakfast":"lunch");
     setCollapsed([]);setModal(null);if(scroll.current)scroll.current.scrollTop=0;
     const total=Object.values(next.menus).reduce((n,m)=>n+count(m),0);
@@ -669,6 +679,7 @@ export default function Editor(){
   function chooseTheme(theme){
     if(model.example||reading)uploadTheme.current=theme;
     if(model.example)setModel({...model,theme});
+    else if(model.archived){const copy=structuredClone(model);copy.theme=theme;for(const page of Object.values(copy.menus))page.theme=theme;snapshot(copy)}
     else snapshot({...model,theme});
   }
   async function importFile(f){
@@ -706,17 +717,74 @@ export default function Editor(){
   const sending=useRef(false);
   const allMeals=Object.keys(labels).filter(k=>model.menus[k]);
   const mailFiles=()=>renderFiles(model,info,allMeals);
+  function display(next,preferred){
+    past.current=[];future.current=[];typing.current=null;drag.current=null;
+    setFind("");setSearching(false);setCollapsed([]);setFocus("");setModal(null);
+    setModel(next);setMeal(next.menus[preferred]?preferred:next.menus.breakfast?"breakfast":"lunch");
+    setWelcome(!!next.example);
+    if(scroll.current)scroll.current.scrollTop=0;
+  }
+  function navigate(action){
+    if(switching||reading)return;
+    flushWord();
+    if(model.archived&&model.dirty){
+      setModal({kind:"leave",action});return;
+    }
+    action();
+  }
+  async function loadSaved(day,rows,version){
+    setSwitching(true);
+    try{
+      const next=version?{...model,menus:{...model.menus,[meal]:await readPage(version)},dirty:false}:await openDay(rows,day);
+      if(!model.archived&&!model.example){
+        if(lastWritten.current!==model)saveDraft();
+        if(lastWritten.current!==model)throw Error("draft");
+        original.current={model,meal,past:past.current,future:future.current};
+      }
+      display(next,meal);
+    }catch(e){
+      notify(e.message==="draft"?"Не удалось сохранить черновик. Меню осталось открытым.":
+        e.message==="image-only"?"В этой версии сохранилась только картинка. Загрузите Excel для редактирования.":
+        "Не удалось открыть меню. Текущее меню не изменилось.","warn");
+    }finally{setSwitching(false)}
+  }
+  function returnToDraft(){
+    const source=original.current;
+    try{localStorage.removeItem(editingKey)}catch{notify("Не удалось закрыть локальную копию.","warn");return}
+    original.current=null;
+    display(source?.model||openMenu(initial),source?.meal||"breakfast");
+    past.current=source?.past||[];future.current=source?.future||[];
+  }
+  const onSaved=(day,rows)=>navigate(()=>loadSaved(day,rows));
+  async function persist(types,files){
+    await saveArchive(model.date,types,files,model,info);
+    if(model.archived){
+      const rows=await listArchive().catch(()=>null);
+      setModel(active=>{
+        if(active!==model)return active;
+        const menus={...active.menus};
+        const versions=rows?.filter(r=>r.day===active.date)??active.versions;
+        for(const m of types)menus[m]={...menus[m],version:versionsOf(versions,active.date,m)[0]?.id??menus[m].version};
+        return {...active,versions,menus,dirty:types.length!==allMeals.length&&active.dirty};
+      });
+    }
+  }
   function archiveFiles(types,files){
     if(model.example||!isTeam)return;
-    return saveArchive(model.date,types,files).then(()=>true,e=>{
+    return persist(types,files).then(()=>true,e=>{
       notify(archiveProblem(e)+" Сохраните меню повторно через календарь.","warn");
       return false;
     });
   }
   async function saveCurrent(){
-    const files=await mailFiles();
-    try{await saveArchive(model.date,allMeals,files)}
-    catch(e){throw Error(archiveProblem(e))}
+    setSwitching(true);
+    try{
+      const files=await mailFiles();
+      await persist(allMeals,files).catch(e=>{throw Error(archiveProblem(e))});
+      notify("Меню за "+displayDate(model.date)+" сохранено для всех");
+      return true;
+    }catch(e){notify(errorMessage(e),"warn");return false}
+    finally{setSwitching(false)}
   }
   async function downloadDraft(settings){
     const files=await mailFiles();
@@ -753,7 +821,7 @@ export default function Editor(){
   };
   useEffect(()=>{
     function shortcuts(e){
-      if(modal||welcome||!(e.metaKey||e.ctrlKey)||e.altKey)return;
+      if(modal||switching||welcome||!(e.metaKey||e.ctrlKey)||e.altKey)return;
       if(e.code==="KeyF"){
         e.preventDefault();setSearching(true);requestAnimationFrame(()=>searchRef.current?.select());
       }
@@ -768,15 +836,15 @@ export default function Editor(){
   });
   const match=item=>[item.title,item.sub].join(" ").toLowerCase().replace(/ё/g,"е").includes(find.trim().toLowerCase().replace(/ё/g,"е"));
   const fileDrag=e=>Array.from(e.dataTransfer.types).includes("Files");
-  return <main onDragOver={e=>{if(fileDrag(e)){e.preventDefault();if(!modal)setDrop(true)}}}
+  return <main aria-busy={switching} onDragOver={e=>{if(fileDrag(e)){e.preventDefault();if(!modal)setDrop(true)}}}
     onDragLeave={e=>{if(!e.relatedTarget)setDrop(false)}}
-    onDrop={e=>{if(fileDrag(e)){e.preventDefault();setDrop(false);if(!modal)importFile(e.dataTransfer.files[0])}}}>
-    <header className="appbar">
+    onDrop={e=>{if(fileDrag(e)){e.preventDefault();setDrop(false);if(!modal&&!switching)importFile(e.dataTransfer.files[0])}}}>
+    <header className="appbar" inert={switching}>
       <div className="brand"><img src="./wordmark.svg" alt="Чемпион"/></div>
       <span className="rule"/><Version/>
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
-        {welcome&&isTeam&&<button className="btn upload" disabled={reading} onClick={()=>setModal({kind:"archive"})}><CalendarDays/>Архив меню</button>}
+        {welcome&&isTeam&&<MenuDate browse label="Выбрать дату" trigger={datePicker} busy={reading} onSaved={onSaved}/>}
         <Dropdown label="Настройки" className="btn settings-trigger" disabled={reading} align={welcome?"right":"left"}
           title="Настройки" options={[
             {label:isTeam?"Архив всех блюд":"Личный словарь",icon:<BookOpen/>,action:openDictionary},
@@ -796,12 +864,13 @@ export default function Editor(){
         </>}
       </div>
     </header>
-    {welcome?<Welcome info={info} theme={model.theme} setTheme={chooseTheme} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace">
+    {welcome?<Welcome info={info} theme={model.theme} setTheme={chooseTheme} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace" inert={switching}>
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
-            <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} onArchive={isTeam?()=>setModal({kind:"archive"}):null}
+            <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} busy={reading} onSaved={onSaved} onSave={isTeam&&model.date?saveCurrent:null}
               onChange={date=>snapshot({...model,date})}/>
+            {model.archived&&<button className="back-draft" onClick={()=>navigate(returnToDraft)}><ArrowUp className="return-arrow"/>{original.current?"К черновику":"К началу"}</button>}
             <div className="editor-search">
               <IconButton title="Поиск по блюдам (Ctrl / ⌘ + F)" onClick={()=>{setSearching(!searching);setFind("");requestAnimationFrame(()=>searchRef.current?.focus())}}><Search/></IconButton>
             </div>
@@ -883,20 +952,26 @@ export default function Editor(){
           </section>)}
         </div>
         <div className="status">
-          <FileSpreadsheet className="source-icon"/><span className="source-name" title={model.filename}>{model.filename}</span>
+          {model.archived?<><CalendarDays className="source-icon"/>
+            {versions.length>1?<select className="versions" aria-label="Версия меню" value={menu.version}
+              onChange={e=>{const v=versions.find(r=>r.id===Number(e.target.value));if(v)navigate(()=>loadSaved(model.date,null,v))}}>
+              {versions.map((v,i)=><option key={v.id} value={v.id}>Версия {versions.length-i} · {new Date(v.at).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</option>)}
+            </select>:<span className="source-name">{model.dirty?"Локальная копия":"Сохранённое меню"}</span>}
+            {model.dirty&&<button className="back-draft" onClick={saveCurrent}>Сохранить для всех</button>}
+          </>:<><FileSpreadsheet className="source-icon"/><span className="source-name" title={model.filename}>{model.filename}</span></>}
           <SaveState state={storage} at={savedTime} retry={saveDraft}/>
-          <IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>
+          {!model.archived&&<IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>}
         </div>
       </section>
-      <Preview info={info} model={model} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
+      <Preview info={info} model={current} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
     </div>}
 
     {modal?.kind==="dictionary"&&<Dictionary catalog={modal.catalog} Dialog={Dialog} close={close}/>}
-    {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Макет обновлён")}}/>}
+    {modal?.kind==="settings"&&<MenuSettings temporary={!!model.archived} Dialog={Dialog} value={info} initialMeal={meal} theme={current.theme} date={model.date} close={close} save={next=>{if(model.archived){const copy=structuredClone(model);for(const page of Object.values(copy.menus))page.info=next;snapshot(copy)}else setInfo(next);close();notify("Макет обновлён")}}/>}
     {modal?.kind==="fixDish"&&<FixDish check={modal.check} save={confirmDish} close={close}/>}
-    {modal?.kind==="item"&&<EntryEditor params={modal} meal={meal} model={model} info={info} menus={menu} close={close} save={saveItem}/>}
-    {modal?.kind==="archive"&&<Archive close={close} download={download} displayDate={displayDate} initialMeal={meal}
-      initialDay={welcome?null:model.date} saveCurrent={welcome||model.example?null:saveCurrent}/>}
+    {modal?.kind==="item"&&<EntryEditor params={modal} meal={meal} model={current} info={info} menus={menu} close={close} save={saveItem}/>}
+    {switching&&<div className="calendar-progress" role="status"><LoaderCircle className="spinner"/>Обновляем меню…</div>}
+    {modal?.kind==="leave"&&<LeaveMenu Dialog={Dialog} close={close} day={displayDate(model.date)} saveCurrent={saveCurrent} action={modal.action}/>}
     {modal?.kind==="download"&&<Output archiveFiles={archiveFiles} info={info} model={model} close={close} notify={notify} locate={locate}/>}
     {modal?.kind==="mailSettings"&&<MailSettings Dialog={Dialog} close={close} notify={notify} direct={direct}
       date={welcome?null:model.date} onDraft={welcome||model.example?null:downloadDraft}/>}
@@ -906,7 +981,7 @@ export default function Editor(){
     </Dialog>}
     {modal?.kind==="replace"&&<Dialog title="Заменить текущее меню?" close={close}>
       <div className="comparison"><div>Сейчас<Summary model={model}/></div><div>Из Excel<Summary model={modal.next}/></div></div>
-      <p className="helper">Файл «{modal.next.filename}». Текущее меню можно вернуть кнопкой отмены до перезагрузки страницы.</p>
+      <p className="helper">Файл «{modal.next.filename}». {model.archived?"Новая книга заменит локальный черновик и закроет выбранную дату. Изменения, не сохранённые для всех, пропадут.":"Текущее меню можно вернуть кнопкой отмены до перезагрузки страницы."}</p>
       <div className="bottom"><button className="btn" onClick={close}>Отмена</button><button className="btn primary" onClick={()=>accept(modal.next)}>Заменить</button></div>
     </Dialog>}
     {modal?.kind==="error"&&<Dialog title="Не получилось загрузить меню" close={close}><p>{modal.message}</p><div className="bottom"><button className="btn" onClick={close}>Закрыть</button><button className="btn primary" onClick={()=>upload.current.click()}>Выбрать другой файл</button></div></Dialog>}
