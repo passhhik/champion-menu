@@ -361,3 +361,49 @@ dialog:has(.lex){width:min(800px,94vw)}
 
 dialog:has(.journal){width:min(800px,94vw)}
 .journal .muted{line-height:1.25}
+
+dialog:has(.catalog-grid){width:min(945px,95vw);max-height:96dvh}
+.modal:has(.catalog-grid){padding-block:20px}
+.modal:has(.catalog-grid) .modal-head{margin-bottom:13px}
+.catalog-grid{display:grid;grid-template-columns:226px minmax(0,1fr);margin-top:13px;border-top:1px solid var(--line);height:clamp(212px,calc(94dvh - 340px),544px);min-height:0}
+.lex:has(.team-tools) .catalog-grid{height:clamp(195px,calc(94dvh - 382px),544px)}
+.catalog-nav,.lex .catalog-grid .lex-list,.lex:has(.team-tools) .catalog-grid .lex-list{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0}
+.catalog-nav{border-right:1px solid var(--line);padding:10px 12px 10px 0}
+.catalog-nav h4{margin:13px 9px 5px;color:var(--muted);font-size:.78rem;letter-spacing:.065em;text-transform:uppercase;font-weight:500}
+.catalog-nav button{display:flex;width:100%;justify-content:space-between;align-items:center;border-radius:7px;min-height:30px;padding:4px 9px;font-weight:400;text-align:left}
+.catalog-nav button span:last-child{color:var(--muted);font-size:.86rem;font-variant-numeric:tabular-nums}
+.catalog-nav button:hover,.dish-label>button:first-child:hover{background:#f7f7f8}
+.catalog-nav button[aria-pressed=true]{background:#fff0e6;color:#ad3907;font-weight:550}
+.catalog-nav button[aria-pressed=true] span:last-child{color:inherit}
+.catalog-grid .lex-list{padding:0 7px 0 18px}
+.catalog-grid .lex-section{background:white;border-bottom:1px solid var(--line);padding:13px 0 10px;border-radius:0;color:var(--ink);font-size:1.12rem}
+.catalog-grid .lex-section span{color:var(--muted);font-size:.87rem}
+.lex-row.dish-record{display:block;padding:6px 0;min-height:48px}
+.dish-record>.dish-label,.dish-record>.dish-label:last-child,.dish-aliases>div{display:flex;align-items:center;gap:5px}
+.dish-label>button:first-child{flex:1;min-width:0;white-space:normal;text-align:left;justify-content:flex-start;line-height:1.25;padding:6px;border-radius:6px;min-height:35px}
+.dish-label>button:first-child svg{color:#757981;transform:rotate(-90deg);width:15px}
+.dish-label>button[aria-expanded=true] svg{transform:none}
+.dish-label .alias-count{font-size:.84rem;color:#62666c;background:#f4f5f6;padding:5px 9px;border-radius:7px}
+.dish-record>.dish-aliases:last-child{display:block;margin:4px 0 6px 30px}
+.dish-aliases>div{background:#f8f8fa;border-radius:7px;padding:8px 10px;margin-top:4px;font-size:.93rem}
+.dish-aliases>div>span{flex:1}
+.dish-aliases small{margin:0 0 3px}
+@media(max-height:975px){
+  .catalog-nav{padding-block:5px}
+  .catalog-nav button{min-height:24px;font-size:.95rem;padding-block:2px}
+  .catalog-nav h4{margin:7px 9px 2px}
+  .lex:has(.catalog-grid) .muted{margin:6px 0}
+  .lex:has(.catalog-grid) .info-toolbar{margin-bottom:8px}
+  .catalog-grid{height:clamp(216px,calc(96dvh - 304px),544px)}
+  .lex:has(.team-tools) .catalog-grid{height:clamp(208px,calc(96dvh - 345px),544px)}
+}
+@media(max-height:800px){
+  .modal:has(.catalog-grid){padding-block:12px}
+  .modal:has(.catalog-grid) .modal-head{margin-bottom:6px}
+  .lex:has(.catalog-grid) .lex-foot{padding-top:6px}
+  .lex:has(.team-tools) .catalog-grid{height:clamp(208px,calc(96dvh - 313px),544px)}
+}
+
+.form select[aria-label="Из словаря"]{min-width:0;max-width:100%;text-overflow:ellipsis}
+.form:has(select[aria-label="Из словаря"]){grid-template-columns:minmax(0,1fr)}
+.form:has(select[aria-label="Из словаря"]) label{min-width:0}

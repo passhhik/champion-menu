@@ -1,3 +1,4 @@
+import {dishesFor} from "../lib/catalog.js";
 import {logMenu,logEdit,record} from "../lib/journal.js";
 import {isTeam,messages,snapshot as teamSnapshot,startTeam,subscribe,syncNow} from "../lib/team.js";
 import {useSyncExternalStore} from "react";
@@ -87,6 +88,17 @@ function AutoText({value,onChange,...attrs}){
 function EntryEditor({params,menus,close,save}){
   const [item,setItem]=useState(()=>structuredClone(params.item||blankItem()));
   const [section,setSection]=useState(params.si);
+  const [choices,setChoices]=useState([]);
+  useEffect(()=>{
+    if(params.item)return;
+    let current=true;
+    import("../lib/importer.js").then(({catalog})=>{
+      if(current)setChoices(dishesFor(catalog,readDictionary().user));
+    }).catch(()=>{if(current)setProblem("Словарь недоступен. Введите название вручную.")});
+    return ()=>{current=false};
+  },[params.item]);
+  const options=choices.filter(d=>d.scope===menus.sections[section]?.key||d.scope==="*");
+  const [selected,setSelected]=useState("");
   const [problem,setProblem]=useState("");
   const change=(i,field,value)=>setItem({...item,rows:item.rows.map((r,n)=>i===n?{...r,[field]:value}:r)});
   function submit(e){
@@ -97,9 +109,14 @@ function EntryEditor({params,menus,close,save}){
   }
   return <Dialog title={params.item?"Изменить позицию":"Добавить позицию"} close={close}>
     <form onSubmit={submit} className="form">
-      <label>Раздел<select value={section} onChange={e=>setSection(+e.target.value)}>{menus.sections.map((s,i)=><option key={i} value={i}>{s.title}</option>)}</select></label>
-      <label>Название<textarea required autoFocus value={item.title} maxLength={220} onChange={e=>setItem({...item,title:e.target.value})}/></label>
-      <label>Описание<textarea placeholder="Состав или способ приготовления" maxLength={320} value={item.sub} onChange={e=>setItem({...item,sub:e.target.value})}/></label>
+      <label>Раздел<select value={section} onChange={e=>{setSection(+e.target.value);setSelected("")}}>{menus.sections.map((s,i)=><option key={i} value={i}>{s.title}</option>)}</select></label>
+      {!params.item&&options.length>0&&<label>Из словаря<select aria-label="Из словаря" value={selected} onChange={e=>{
+        const choice=options.find(d=>d.id===e.target.value);setSelected(e.target.value);
+        if(choice)setItem({...item,title:choice.title,sub:choice.sub});
+      }}><option value="" disabled>Выбрать блюдо из категории</option>
+      {options.map(d=><option key={d.id} value={d.id}>{[d.title,d.sub].filter(Boolean).join(" · ")}</option>)}</select></label>}
+      <label>Название<textarea required autoFocus value={item.title} maxLength={220} onChange={e=>{setSelected("");setItem({...item,title:e.target.value})}}/></label>
+      <label>Описание<textarea placeholder="Состав или способ приготовления" maxLength={320} value={item.sub} onChange={e=>{setSelected("");setItem({...item,sub:e.target.value})}}/></label>
       {item.rows.map((r,i)=><div className="variant" key={i}>
         <label>Порция<input placeholder="200 г" required maxLength={32} value={r.weight} onChange={e=>change(i,"weight",portionValue(e))}/></label>
         <label>Цена, ₽<input placeholder="150" required maxLength={14} inputMode="decimal" value={r.price} onChange={e=>change(i,"price",e.target.value)}/></label>

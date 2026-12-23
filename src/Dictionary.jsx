@@ -1,10 +1,11 @@
 import Journal from "./Journal.jsx";
-import {Fragment} from "react";
+import {Fragment,useMemo} from "react";
+import {categories,dishesFor,matchingDishes} from "../lib/catalog.js";
 import {useEffect,useSyncExternalStore} from "react";
 import {isTeam,subscribe,snapshot} from "../lib/team.js";
 import TeamTools from "./TeamTools.jsx";
 import {useRef,useState} from "react";
-import {ArrowRight,Download,Plus,Search,SquarePen,Trash2,Upload} from "lucide-react";
+import {ArrowRight,ChevronDown,Download,Plus,Search,SquarePen,Trash2,Upload} from "lucide-react";
 import {combine,countEntries,dictKey,limit,literal,parseDictionary,pattern,readDictionary,writeDictionary} from "../lib/dictionary.js";
 
 const tabs={dishes:"Блюда",typos:"Опечатки",merges:"Варианты"};
@@ -19,15 +20,33 @@ function entries(user,catalog,tab){
     return {key,from:name+" · "+variants.split("+").join(" / "),title:user.mergeTitles[key]||name[0].toUpperCase()+name.slice(1),
       sub,group:meal==="lunch"?"Обед":"Завтрак",mine:true};
   });
-  function dishes(map,mine){
-    return Object.entries(map).map(([key,[title,sub,section]])=>{
-      const parts=key.split("::");
-      const scope=parts.length>1?parts[0]:section;
-      return {key,title,sub:sub||"",from:parts.at(-1),scope,group:catalog.sections[scope]||"Все разделы",mine};
-    });
-  }
-  return [...dishes(user.dishes,true),...dishes(catalog.dishes,false).filter(r=>
-    !Object.hasOwn(user.dishes,r.key)&&!Object.hasOwn(user.dishes,r.scope+"::"+r.from))];
+  return [];
+}
+
+function DishRow({dish,edit,remove}){
+  const [expanded,setExpanded]=useState(false);
+  const first=dish.rules[0];
+  return <div className="lex-row dish-record">
+    <div className="dish-label">
+      <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+        <ChevronDown/><span>{dish.title}{dish.sub&&<small>{dish.sub}</small>}</span>
+      </button>
+      {dish.rules.length>1&&<button className="alias-count" onClick={()=>setExpanded(!expanded)} title="Варианты написания из Excel">Excel · {dish.rules.length}</button>}
+      {dish.rules.length===1&&<>
+        <button className="icon" title={first.mine?"Изменить":"Создать свою версию"} aria-label={"Изменить "+first.from} onClick={()=>edit(first)}><SquarePen/></button>
+        {first.mine&&<button className="icon" title="Удалить" aria-label={"Удалить "+first.from} onClick={()=>remove(first)}><Trash2/></button>}
+      </>}
+    </div>
+    {expanded&&<div className="dish-aliases">
+      {dish.rules.map(r=><div key={String(r.mine)+r.key}>
+        <span><small>{r.mine?(isTeam?"Общая запись":"Моя запись"):"Встроено"} · Название из Excel</small>{r.from}</span>
+        {dish.rules.length>1&&<>
+          <button className="icon" title="Изменить" aria-label={"Изменить "+r.from} onClick={()=>edit(r)}><SquarePen/></button>
+          {r.mine&&<button className="icon" title="Удалить" aria-label={"Удалить "+r.from} onClick={()=>remove(r)}><Trash2/></button>}
+        </>}
+      </div>)}
+    </div>}
+  </div>
 }
 
 export default function Dictionary({catalog,Dialog,close}){
@@ -57,16 +76,23 @@ export default function Dictionary({catalog,Dialog,close}){
       try{setState(readDictionary())}catch{setError("Не удалось прочитать локальную копию.")}
     }
   },[team,edit,pending,remove]);
+  const dishes=useMemo(()=>state?dishesFor(catalog,state.user):[],[catalog,state]);
   if(!state)return <Dialog title="Словарь" close={close}><p role="alert">Не удалось прочитать словарь. Проверьте доступ к хранилищу браузера. Данные сохранены без изменений.</p></Dialog>;
   const {user,enabled}=state;
   if(journal)return <Dialog title="Журнал меню" close={()=>setJournal(false)}><Journal sections={catalog.sections} back={()=>setJournal(false)}/></Dialog>;
-  const matched=entries(user,catalog,tab).filter(r=>(!mine||r.mine)&&
+  const isDishes=tab==="dishes";
+  const matched=isDishes?matchingDishes(dishes,query,mine):entries(user,catalog,tab).filter(r=>(!mine||r.mine)&&
     dictKey([r.from,r.title,r.sub,r.group].join(" ")).includes(dictKey(query)));
   const groups=new Map();
-  const rows=tab!=="dishes"?matched:matched.filter(r=>{
-    groups.set(r.group,(groups.get(r.group)||0)+1);
-    return !section||r.group===section;
-  }).sort((a,b)=>a.group.localeCompare(b.group,"ru")||a.title.localeCompare(b.title,"ru")||a.from.localeCompare(b.from,"ru"));
+  if(isDishes)for(const dish of matched)groups.set(dish.scope,(groups.get(dish.scope)||0)+1);
+  const rows=isDishes&&section?matched.filter(r=>r.scope===section):matched;
+  function category(scope,title){
+    const count=scope?groups.get(scope)||0:matched.length;
+    return <button type="button" key={scope} aria-label={title} aria-pressed={section===scope}
+      onClick={()=>{setSection(scope);setNotice("");list.current.scrollTop=0}}>
+      <span>{title}</span><span>{count}</span>
+    </button>;
+  }
   function clear(){setEdit(null);setRemove(null);setPending(null);setError("");setNotice("")}
   function resetFilter(){setSection("");setQuery("");setMine(false);if(list.current)list.current.scrollTop=0}
   function save(next,message,on=enabled){
@@ -102,7 +128,7 @@ export default function Dictionary({catalog,Dialog,close}){
     }else{
       next.merges[edit.key]=sub.trim();next.mergeTitles[edit.key]=title.trim();
     }
-    if(save(next,"Запись сохранена"))resetFilter();
+    if(save(next,"Запись сохранена")){resetFilter();if(tab==="dishes")setSection(scope||"*")}
   }
   async function read(input){
     const f=input.files?.[0];input.value="";if(!f)return;
@@ -129,7 +155,7 @@ export default function Dictionary({catalog,Dialog,close}){
   return <Dialog title={edit?tabs[tab]+" · "+(edit.mine?"Изменить":"Новая запись"):remove?"Удалить запись?":pending?"Импорт словаря":isTeam?"Общий словарь":"Словарь"} close={edit||pending||remove?clear:history?()=>setHistory(null):close}>
     {error&&<p className="error" role="alert">{error}</p>}
     {edit?<form className="form lex-edit" onSubmit={submit}>
-      {tab==="dishes"&&<label>Раздел<select value={edit.scope||""} onChange={e=>setEdit({...edit,scope:e.target.value})}>
+      {tab==="dishes"&&<label>Раздел<select aria-label="Раздел" value={edit.scope||""} onChange={e=>setEdit({...edit,scope:e.target.value})}>
         <option value="">Все разделы</option>
         {Object.entries(catalog.sections).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}
       {tab==="merges"?<p>{edit.group} · {edit.from}</p>:field("from",tab==="dishes"?"Название из Excel":"Опечатка",tab==="dishes"?500:100)}
@@ -161,17 +187,29 @@ export default function Dictionary({catalog,Dialog,close}){
         <button key={k} aria-pressed={tab===k} onClick={()=>{clear();resetFilter();setTab(k)}}>{v}</button>)}</div>
         {tab!=="merges"&&<label><input type="checkbox" checked={mine} onChange={e=>{setMine(e.target.checked);list.current.scrollTop=0}}/>{isTeam?"Только общие":"Только мои"}</label>}
       </div>
-      <div className="lex-tools">{tab==="dishes"&&<select aria-label="Группа блюд" value={section} onChange={e=>{setSection(e.target.value);list.current.scrollTop=0}}><option value="">Все разделы · {matched.length}</option>{[...new Set([...Object.values(catalog.sections),"Все разделы",section])].filter(k=>k&&(groups.has(k)||section===k)).sort((a,b)=>a.localeCompare(b,"ru")).map(k=><option value={k} key={k}>{k==="Все разделы"?"Без привязки":k} · {groups.get(k)||0}</option>)}</select>}<label><Search/><input type="search" aria-label="Поиск в словаре" placeholder="Поиск в словаре" value={query} onChange={e=>{setQuery(e.target.value);list.current.scrollTop=0}}/></label>
-        {tab!=="merges"&&<button className="btn" onClick={()=>{clear();setEdit({from:"",title:"",sub:"",scope:Object.keys(catalog.sections).find(k=>catalog.sections[k]===section)||""})}}><Plus/>Добавить</button>}
+      <div className="lex-tools"><label><Search/><input type="search" aria-label="Поиск в словаре" placeholder="Поиск в словаре" value={query} onChange={e=>{setQuery(e.target.value);list.current.scrollTop=0}}/></label>
+        {tab!=="merges"&&<button className="btn" onClick={()=>{clear();setEdit({from:"",title:"",sub:"",scope:section==="*"?"":section})}}><Plus/>{isDishes?"Добавить блюдо":"Добавить"}</button>}
       </div>
-      <div className="lex-list" ref={list}>{rows.map((r,i)=><Fragment key={String(!!r.mine)+r.key}>{tab==="dishes"&&rows[i-1]?.group!==r.group&&<h3 className="lex-section">{r.group==="Все разделы"?"Без привязки":r.group}<span>{groups.get(r.group)}</span></h3>}<div className="lex-row">
+      <div className={isDishes?"catalog-grid":""}>
+      {isDishes&&<nav className="catalog-nav" aria-label="Категории блюд">
+        {category("","Все блюда")}
+        {categories.map(([label,keys])=>{
+          const present=keys.filter(k=>dishes.some(r=>r.scope===k)||k===section);
+          return present.length?<Fragment key={label}><h4>{label}</h4>{present.map(k=>category(k,catalog.sections[k]||"Без категории"))}</Fragment>:null;
+        })}
+      </nav>}
+      <div className="lex-list" ref={list}>{isDishes?rows.map((r,i)=><Fragment key={r.id}>
+        {rows[i-1]?.scope!==r.scope&&<h3 className="lex-section">{r.group}<span>{groups.get(r.scope)}</span></h3>}
+        <DishRow dish={r} edit={r=>{clear();setEdit(r)}} remove={r=>{clear();setRemove(r)}}/>
+      </Fragment>):rows.map(r=><Fragment key={String(!!r.mine)+r.key}><div className="lex-row">
         <div>{r.from}<small>{[r.group,r.mine?(isTeam?"Общая запись":"Моя запись"):"Встроено"].filter(Boolean).join(" · ")}</small></div><ArrowRight/>
         <div>{r.title}{r.sub&&<small>{r.sub}</small>}</div>
         <div>{!r.built&&<button className="icon" title={r.mine?"Изменить":"Создать свою версию"} aria-label={"Изменить "+r.from} onClick={()=>{clear();setEdit(r)}}><SquarePen/></button>}
         {r.mine&&<button className="icon" title="Удалить" aria-label={"Удалить "+r.from} onClick={()=>{clear();setRemove(r)}}><Trash2/></button>}</div>
       </div></Fragment>)}
       {!rows.length&&<p className="muted">{query||section?"Ничего не найдено":tab==="merges"?"Здесь появятся исправления объединённых позиций, например вариантов чая или компота.":"Личных записей пока нет"}</p>}</div>
-      <div className="lex-foot"><small role="status">{notice||"Записей в списке · "+rows.length}</small><button className="btn primary" onClick={close}>Готово</button></div>
+      </div>
+      <div className="lex-foot"><small role="status">{notice||(isDishes?"Блюд · ":"Записей · ")+rows.length}</small><button className="btn primary" onClick={close}>Готово</button></div>
       </>}
     </div>}
   </Dialog>
