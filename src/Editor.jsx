@@ -4,9 +4,10 @@ import {
   Upload,Download,Send,Plus,Minus,ChevronDown,CalendarDays,Sunrise,Sun,Check,
   Undo2,Redo2,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,FileSpreadsheet,
   X,Trash2,SquarePen,Paperclip,FileText,Image as ImageIcon,
-  Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop
+  Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop,SlidersHorizontal
 } from "lucide-react";
 import {cleanPortion,normalizePortions} from "../lib/portions.js";
+import BreakfastSpacing from "./BreakfastSpacing.jsx";
 import MenuSettings from "./MenuSettings.jsx";
 import {loadSettings} from "../lib/stationery.js";
 import initial from "./example.js";
@@ -262,7 +263,7 @@ function Output({info,mode,model,close,notify,locate}){
     </div>}
   </Dialog>
 }
-function Preview({info,model,meal,change,onPick,selected}){
+function Preview({info,openSpacing,model,meal,change,onPick,selected}){
   const [zoom,setZoom]=useState(0);
   const [fit,setFit]=useState(.8);
   const [full,setFull]=useState(false);
@@ -311,6 +312,8 @@ function Preview({info,model,meal,change,onPick,selected}){
   return <section className={"preview"+(full?" full":"")} aria-label="Предпросмотр">
     <div className="preview-tools">
       <ThemeSwitch theme={model.theme} change={change}/>
+      {meal==="breakfast"&&<button type="button" className="space-open" aria-label="Отступы завтрака"
+        title="Отступы завтрака" onClick={openSpacing}><SlidersHorizontal/><span>Отступы</span></button>}
       <div className="zoom">
         <IconButton title="Уменьшить" disabled={k<=.35} onClick={()=>setZoom(Math.max(.35,k-.1))}><Minus/></IconButton>
         <button className="percentage" onClick={()=>setZoom(0)} title="Вписать в окно">{Math.round(k*100)}%</button>
@@ -611,9 +614,11 @@ export default function Editor(){
           <IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>
         </div>
       </section>
-      <Preview info={info} model={model} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
+      <Preview openSpacing={()=>setModal({kind:"spacing"})} info={info} model={model} meal={meal} change={chooseTheme} onPick={pick} selected={focus}/>
     </div>}
 
+    {modal?.kind==="spacing"&&<BreakfastSpacing Dialog={Dialog} info={info} model={model} close={close}
+      save={next=>{setInfo(next);close();notify("Отступы завтрака сохранены")}}/>}
     {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Шапка и подвал обновлены")}}/>}
     {modal?.kind==="item"&&<EntryEditor params={modal} menus={menu} close={close} save={saveItem}/>}
     {["download","send"].includes(modal?.kind)&&<Output info={info} mode={modal.kind} model={model} active={meal} close={close} notify={notify} locate={locate}/>}

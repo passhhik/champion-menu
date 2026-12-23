@@ -277,3 +277,22 @@ dialog:has(.info-editor){width:min(704px,94vw)}
 .info-qr a{color:var(--ink);display:inline-block;margin:4px 0;text-underline-offset:3px}
 .schedule-band canvas{width:170%;margin-left:-3%}
 @media(max-height:780px){.info-schedule textarea{min-height:56px;padding-block:5px}.form .info-columns input:not([type=checkbox]){padding-block:7px}.schedule-band canvas{width:165%}}
+
+.space-open{gap:7px;border-radius:8px;min-height:34px;padding:0 10px;font-size:.94rem;color:#53565c}
+.space-open:hover{background:#e5e6e9}
+.space-open svg{width:16px;height:16px}
+@media(max-width:1240px){.space-open span{display:none}.space-open{padding:0 7px}}
+dialog:has(.spacing-body){width:min(792px,94vw)}
+.spacing-body{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:30px}
+.spacing-preview{background:#f3f4f6;display:grid;place-items:center;padding:14px;border-radius:12px}
+.spacing-preview canvas{display:block;width:100%;height:auto;max-width:clamp(230px,calc(58dvh - 110px),355px);box-shadow:0 2px 8px #1c202524}
+.spacing-fields{display:grid;gap:20px}
+.spacing-fields fieldset{border:0;display:grid;gap:13px}
+.spacing-fields legend{padding:0;font-weight:600;font-size:1.08rem;margin-bottom:11px}
+.space-range{display:grid;gap:5px}
+.space-range span{display:flex;justify-content:space-between;color:#53565c}
+.space-range output{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:500}
+.space-range input{width:100%;height:18px;accent-color:var(--accent);margin:0;cursor:pointer}
+.spacing-note{border-top:1px solid var(--line);padding-top:13px;display:grid}
+.spacing-actions{margin-bottom:0}
+@media(max-height:750px){dialog:has(.spacing-body) .modal{padding-block:16px}.spacing-fields{gap:14px}.spacing-preview canvas{max-width:274px}}
