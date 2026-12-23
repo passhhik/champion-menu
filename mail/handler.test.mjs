@@ -36,7 +36,7 @@ test("Редактор передаёт один PDF или два JPG толь�
   assert.equal(messages[0].to, "press@fcpsr.ru");
   assert.deepEqual(messages[0].attachments.map(a => a.filename), ["Меню 22.12.2026.pdf"]);
   assert.deepEqual(messages[1].attachments.map(a => a.filename), [
-    "Завтрак 22.12.2026.jpg", "Обед 22.12.2026.jpg",
+    "Утреннее меню на 22 декабря.jpg", "Обеденное меню на 22 декабря.jpg",
   ]);
 });
 
@@ -63,4 +63,9 @@ test("Почтовый сервис должен явно подтвердить
   const response = await handle(await post("jpg"));
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { accepted: false });
+});
+
+test("Отдельный утренний JPG с двузначным днём и месяцем без года", async () => {
+  const files = await makeFiles(pages.slice(0,1), "jpg", "2027-01-04");
+  assert.deepEqual(files.map(f=>f.name), ["Утреннее меню на 04 января.jpg"]);
 });

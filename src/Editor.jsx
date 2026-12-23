@@ -1,3 +1,4 @@
+import {checksFor,applyCheck,restoreChecks} from "../lib/approvals.js";
 import {dishesFor} from "../lib/catalog.js";
 import {logMenu,logEdit,record} from "../lib/journal.js";
 import {isTeam,messages,snapshot as teamSnapshot,startTeam,subscribe,syncNow} from "../lib/team.js";
@@ -19,7 +20,7 @@ import {loadSettings} from "../lib/stationery.js";
 import initial from "./example.js";
 import {defaultTheme,openMenu} from "../lib/season.js";
 import {renderMenu} from "../lib/menu-render.js";
-import {makeFiles,makeDraft} from "../lib/exports.js";
+import {makeFiles,makeDraft,jpgName} from "../lib/exports.js";
 
 const labels={breakfast:"Завтрак",lunch:"Обед"};
 const themes={regular:"Обычное",holiday:"Новогоднее"};
@@ -212,11 +213,27 @@ function Summary({model}){
 // A separate, authenticated delivery service can be connected without embedding secrets in the page.
 const mailService=import.meta.env.VITE_MENU_MAIL_URL;
 const mailURL=mailService && /^https:\/\//.test(mailService)?mailService:"";
+function FixDish({check,save,close}){
+  const [title,setTitle]=useState(check.item.title);
+  const [sub,setSub]=useState(check.item.sub);
+  const [error,setError]=useState("");
+  return <Dialog title="Исправить блюдо" close={close}>
+    <form className="form" onSubmit={e=>{e.preventDefault();setError(save(check,{title,sub})||"")}}>
+      <p className="muted">В Excel — {check.item.origin.raw}</p>
+      <label>Название в меню<input required autoFocus maxLength={220} value={title} onChange={e=>setTitle(e.target.value)}/></label>
+      <label>Описание<textarea maxLength={320} value={sub} onChange={e=>setSub(e.target.value)}/></label>
+      <small>Исправление сохранится в {isTeam?"общем":"личном"} словаре для этого раздела.</small>
+      {error&&<p role="alert" className="error">{error}</p>}
+      <div className="bottom"><button type="button" className="btn" onClick={close}>Отмена</button>
+        <button className="btn primary" disabled={!title.trim()}>Сохранить</button></div>
+    </form>
+  </Dialog>
+}
 function Output({info,mode,model,close,notify,locate}){
   const send=mode==="send";
   const meals=Object.keys(labels).filter(k=>model.menus[k]);
   const [chosen,setChosen]=useState(meals);
-  const [format,setFormat]=useState("pdf");
+  const [format,setFormat]=useState(send?"pdf":"jpg");
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState("");
   const [done,setDone]=useState(false);
@@ -227,14 +244,14 @@ function Output({info,mode,model,close,notify,locate}){
   const warning=types.length?validation(model,types):"";
   const stamp=model.date.split("-").reverse().join(".");
   const filename=types.length===1?labels[types[0]]:"Меню";
-  const filenames=format==="pdf"?[filename+" "+stamp+".pdf"]:types.map(t=>labels[t]+" "+stamp+".jpg");
+  const filenames=format==="pdf"?[filename+" "+stamp+".pdf"]:model.date?types.map(t=>jpgName(t,model.date)):[];
   async function start(draft=false){
     if(busy||!types.length||warning)return;
     setBusy(true);setProblem("");
     try{
       const pages=[];
       for(const type of types){
-        const page=await renderMenu(model.menus[type],type,model.date,model.theme,4.17,info);
+        const page=await renderMenu(model.menus[type],type,model.date,model.theme,format==="jpg"?3:4.17,info);
         if(page.issues.length)throw Error(labels[type]+". "+page.issues[0]);
         pages.push(page);
       }
@@ -251,6 +268,7 @@ function Output({info,mode,model,close,notify,locate}){
         if(!res.ok||!(await res.json()).accepted)throw Error("Почтовый сервис не подтвердил отправку.");
         setDone(true);return;
       }else if(files.length>1){
+        files.forEach(download);
         setJpg(files);
         return;
       }else{
@@ -264,23 +282,23 @@ function Output({info,mode,model,close,notify,locate}){
   const direct=send&&mailURL;
   return <Dialog busy={busy} title={send?direct?"Отправить меню":"Подготовить письмо":"Скачать меню"} close={close}>
     {done?<><p className="success"><Check/>Почтовый сервис принял письмо для press@fcpsr.ru.</p><div className="bottom"><button className="btn primary" onClick={close}>Готово</button></div></>:
-    jpg?<div className="form"><p>Скачайте каждое изображение отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
+    jpg?<div className="form"><p>Если браузер заблокировал загрузку, скачайте недостающий файл отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
     <div className="form">
       {send&&<div className="address"><Mail/>press@fcpsr.ru</div>}
       <div className="muted">{displayDate(model.date)} · {themes[model.theme]} оформление</div>
       <fieldset disabled={busy}><legend>Меню</legend>
         {meals.map(k=><label className="option" key={k}><input type="checkbox" checked={chosen.includes(k)} onChange={e=>setChosen(e.target.checked?[...chosen,k]:chosen.filter(n=>n!==k))}/>{labels[k]}<span>{count(model.menus[k])} поз.</span></label>)}
       </fieldset>
-      <fieldset disabled={busy}><legend>Формат</legend><div className="formats">{["pdf","jpg"].map(f=><button aria-pressed={format===f} className={"btn "+(format===f?"picked":"")} key={f} onClick={()=>setFormat(f)}>{f==="pdf"?<FileText/>:<ImageIcon/>}{f.toUpperCase()}{format===f&&<Check/>}</button>)}</div></fieldset>
+      <fieldset disabled={busy}><legend>Формат</legend><div className="formats">{["jpg","pdf"].map(f=><button aria-pressed={format===f} className={"btn "+(format===f?"picked":"")} key={f} onClick={()=>setFormat(f)}>{f==="pdf"?<FileText/>:<ImageIcon/>}{f==="jpg"?"JPG ×3":"PDF"}{format===f&&<Check/>}</button>)}</div></fieldset>
       {!chosen.length&&<div role="status" className="notice">Выберите хотя бы один приём пищи.</div>}
-      {!!chosen.length&&<small>{filenames.join(" · ")}{chosen.length===2&&format==="pdf"?" · 2 страницы А4":""}</small>}
+      {!!filenames.length&&<small>{filenames.map((name,i)=><span key={name}>{i>0&&<br/>}{name}</span>)}{chosen.length===2&&format==="pdf"?" · 2 страницы А4":""}</small>}
       {send&&!direct&&<p className="notice">Скачайте письмо с вложением, откройте его в почтовой программе и нажмите «Отправить».</p>}
       {warning?<div className="error" role="alert">{warning} <button className="link" onClick={()=>{close();locate(issueType||types[0])}}>Исправить</button></div>:problem&&<p className="error" role="alert">{problem}</p>}
       <div className="bottom">
         <button className="btn" disabled={busy} onClick={close}>Отмена</button>
         {direct&&<button className="btn" disabled={busy||!chosen.length||!!warning} onClick={()=>start(true)}>Скачать .eml</button>}
         <button className="btn primary" disabled={busy||!chosen.length||!!warning} onClick={()=>start(send&&!direct)}>
-          {busy?<><LoaderCircle className="spinner"/>Подготовка…</>:send?direct?<><Send/>Отправить</>:<><Paperclip/>Скачать письмо .eml</>:<><Download/>{format==="jpg"&&chosen.length>1?"Подготовить 2 JPG":"Скачать "+format.toUpperCase()}</>}
+          {busy?<><LoaderCircle className="spinner"/>Подготовка…</>:send?direct?<><Send/>Отправить</>:<><Paperclip/>Скачать письмо .eml</>:<><Download/>{format==="jpg"&&chosen.length>1?"Скачать 2 JPG":"Скачать "+format.toUpperCase()}</>}
         </button>
       </div>
     </div>}
@@ -413,6 +431,7 @@ export default function Editor(){
   const upload=useRef(null),datePicker=useRef(null),scroll=useRef(null),lastFlash=useRef(null);
   const menu=model.menus[meal];
   const problems=issuesFor(menu);
+  const checks=checksFor(menu);
   const notify=(message,kind="ok")=>{clearTimeout(lastFlash.current);setFlash({message,kind});lastFlash.current=setTimeout(()=>setFlash(""),4400)};
   function saveDraft(){
     if(model.example)return;
@@ -430,6 +449,7 @@ export default function Editor(){
       if(stored?.menus&&!stored.example&&(stored.menus.lunch||stored.menus.breakfast)){
         const draft=openMenu(stored);
         normalizePortions(draft);
+        Object.values(draft.menus).forEach(restoreChecks);
         lastWritten.current=draft;
         if(draft.savedAt)setSavedTime(new Date(draft.savedAt).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}));
         setModel(draft);setWelcome(false);setMeal(draft.menus.breakfast?"breakfast":"lunch");
@@ -476,7 +496,7 @@ export default function Editor(){
   }
   function edit(change,field){
     const next=structuredClone(model);
-    change(next.menus[meal].sections);
+    change(next.menus[meal].sections,next.menus[meal]);
     // Пример остаётся демонстрационным до импорта собственной книги.
     snapshot(next,field);
   }
@@ -504,6 +524,33 @@ export default function Editor(){
       secs[to.si].items.splice(to.ii,0,item);
     });
     setPopup(null);drag.current=null;
+  }
+  function confirmDish(check,fields){
+    flushWord();
+    const next=structuredClone(model);
+    const target=next.menus[meal];
+    try{
+      const delta=applyCheck(target,check,fields);
+      snapshot(next);
+      past.current.at(-1).delta=delta;
+      const item=target.sections[check.si].items[check.ii];
+      if(fields)logEdit(model.date,meal,check.item,item);
+      else record("Подтверждение",{date:model.date,meal:labels[meal],section:item.origin.section,source:item.origin.key,after:[item.title,item.sub].filter(Boolean).join(" ")});
+      setModal(null);
+      if(!isTeam)notify("Сохранено в личном словаре");
+      else{
+        notify("Правка сохранена на устройстве. Синхронизируем…");
+        syncNow().then(()=>{
+          const {phase}=teamSnapshot();
+          if(phase==="ready")notify("Сохранено в общем словаре");
+          else notify("Правка сохранена на устройстве. "+messages[phase],"warn");
+        });
+      }
+    }catch(e){
+      const message=e.name==="Error"?e.message:"Не удалось сохранить запись в словаре.";
+      if(fields)return message;
+      notify(message,"warn");
+    }
   }
   function saveItem(item,si){
     item.origin=modal.item?originOf(modal.item,modal.si):null;
@@ -635,7 +682,16 @@ export default function Editor(){
         <div className="cols table-head"><span/> <span>Название блюда</span><span>Порция</span><span>Цена, ₽</span></div>
         <div ref={scroll} className="scroll" role="tabpanel" aria-label={labels[meal]}>
           
-          {menu.warnings.length>0&&<details className="review" open={menu.warnings.length<3}><summary><AlertCircle/>Проверьте данные из Excel · {menu.warnings.length}</summary>{menu.warnings.map((m,i)=><p key={i}>{m}</p>)}</details>}
+          {checks.length>0&&<details className="review" open={checks.length<3}>
+            <summary><AlertCircle/>Проверьте данные из Excel · {checks.length}</summary>
+            {checks.map((check,i)=><div className="review-item" key={i}>
+              <p>{check.text}</p>
+              {check.item&&!model.example&&<div className="review-actions">
+                <button className="btn" disabled={reading} onClick={()=>confirmDish(check)}><Check/>Верно</button>
+                <button className="link" disabled={reading} onClick={()=>setModal({kind:"fixDish",check})}><SquarePen/>Исправить</button>
+              </div>}
+            </div>)}
+          </details>}
           {find&&!menu.sections.some(s=>s.items.some(match))&&<p className="helper no-match">В этом меню ничего не найдено.</p>}
           {menu.sections.map((s,si)=><section key={si} className="section" hidden={!!find&&!s.items.some(match)&&!focus.startsWith(si+'-')}>
             <div className="section-head">
@@ -681,7 +737,10 @@ export default function Editor(){
                     <button onClick={()=>{edit(a=>a[si].items.splice(ii+1,0,{...structuredClone(item),origin:null}));setPopup(null)}}><Copy/>Дублировать</button>
                     <button disabled={!ii} onClick={()=>shift({si,ii},{si,ii:ii-1})}><ArrowUp/>Выше</button>
                     <button disabled={ii===s.items.length-1} onClick={()=>shift({si,ii},{si,ii:ii+1})}><ArrowDown/>Ниже</button>
-                    <button className="danger" onClick={()=>{edit(a=>a[si].items.splice(ii,1));setPopup(null);notify("Позиция удалена. Отменить можно кнопкой над списком.")}}><Trash2/>Удалить</button>
+                    <button className="danger" onClick={()=>{edit((a,m)=>{
+                        const [removed]=a[si].items.splice(ii,1);
+                        if(removed.origin?.checks)m.warnings=m.warnings.filter(x=>!removed.origin.checks.includes(x));
+                      });setPopup(null);notify("Позиция удалена. Отменить можно кнопкой над списком.")}}><Trash2/>Удалить</button>
                   </div>}
                 </div>
               </div>
@@ -701,6 +760,7 @@ export default function Editor(){
     {modal?.kind==="spacing"&&<MenuSpacing meal={meal} Dialog={Dialog} info={info} model={model} close={close}
       save={next=>{setInfo(next);close();notify(meal==="breakfast"?"Отступы завтрака сохранены":"Отступы обеда сохранены")}}/>}
     {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Шапка и подвал обновлены")}}/>}
+    {modal?.kind==="fixDish"&&<FixDish check={modal.check} save={confirmDish} close={close}/>}
     {modal?.kind==="item"&&<EntryEditor params={modal} menus={menu} close={close} save={saveItem}/>}
     {["download","send"].includes(modal?.kind)&&<Output info={info} mode={modal.kind} model={model} active={meal} close={close} notify={notify} locate={locate}/>}
     {modal?.kind==="forget"&&<Dialog title="Удалить черновик?" close={close}>

@@ -115,7 +115,7 @@ export default function MenuSettings({Dialog,value,initialMeal,theme,date,close,
             <div>
               <strong>{busy?"Проверяем код…":current?.name||"Исходный QR-код"}</strong>
               <a href={taplink} target="_blank" rel="noopener noreferrer">taplink.cc/championcafe</a>
-              <small>Квадратный SVG до 500 КБ с тем же адресом. Цвета загруженного файла сохранятся.</small>
+              <small>Квадратный SVG до 500 КБ с тем же адресом. Красный QR-код принимает цвет меню. Другие цвета сохраняются.</small>
               <input hidden type="file" ref={file} accept=".svg,image/svg+xml" onChange={e=>replaceQR(e.currentTarget)}/>
               <div className="info-pick">
                 <button className="btn" disabled={busy} onClick={()=>file.current.click()}><Upload/>Заменить SVG</button>

@@ -1,3 +1,4 @@
+import { jpgName } from "../lib/exports.js";
 import { Buffer } from "node:buffer";
 
 const maxFiles = 12 * 1024 * 1024;
@@ -44,7 +45,9 @@ async function messageFor(form) {
                content.at(-2) !== 255 || content.at(-1) !== 217) return;
     // Build trusted filenames. Never interpolate arbitrary multipart fields into headers.
     const label = /^(Завтрак|Обед) /.exec(file.name)?.[1] ?? "Меню";
-    const filename = label + " " + stamp + (pdf ? ".pdf" : ".jpg");
+    const type = /^(Утреннее меню на|Завтрак) /.test(file.name) ? "breakfast" :
+      /^(Обеденное меню на|Обед) /.test(file.name) ? "lunch" : null;
+    const filename = pdf ? label + " " + stamp + ".pdf" : type ? jpgName(type, date) : "Меню " + stamp + ".jpg";
     if (attachments.some(a => a.filename === filename)) return;
     attachments.push({ filename, contentType: file.type, content });
   }

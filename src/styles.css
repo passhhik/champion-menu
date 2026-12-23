@@ -126,7 +126,14 @@ h2{font-size:1.1875rem;line-height:1.25;font-weight:600}
 .review summary::-webkit-details-marker{display:none}
 .review summary::after{content:"+";margin-left:auto}
 .review[open] summary::after{content:"−"}
-.review p{margin-top:8px}
+.review p{margin-top:8px;overflow-wrap:anywhere}
+.review-item+.review-item{border-top:1px solid #f3dcca;margin-top:12px;padding-top:3px}
+.review-actions{display:flex;gap:16px;align-items:center;margin-top:9px}
+.review-actions .btn,.review-actions .link{font-size:.94rem;min-height:32px;gap:5px;color:#88400e}
+.review-actions .btn{border-color:#e5c3a1;background:#fff;padding:5px 12px}
+.review-actions .btn:hover{background:#ffead3}
+.review-actions .link:hover{text-decoration:underline}
+.review-actions svg{width:16px;height:16px}
 .preview-loading{position:absolute;z-index:2;display:flex;align-items:center;gap:9px;color:#686d76;font-size:.9375rem;padding:8px 14px;background:#ffffffee;border-radius:8px}
 .preview{display:flex;flex-direction:column;background:#f3f4f6;position:relative;min-height:0;min-width:0}
 .preview.full{position:fixed;inset:0;z-index:20}
