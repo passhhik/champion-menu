@@ -1,17 +1,17 @@
-import {PrintMail} from "./PrintMail.jsx";
+import {MailSettings} from "./PrintMail.jsx";
+import {configured,readMail,submitPrint} from "../lib/print-mail.js";
 import Version from "./Version.jsx";
 import MenuDate from "./MenuDate.jsx";
 import {checksFor,applyCheck,restoreChecks} from "../lib/approvals.js";
 import {dishesFor} from "../lib/catalog.js";
 import {logMenu,logEdit,record} from "../lib/journal.js";
-import {isTeam,messages,snapshot as teamSnapshot,startTeam,subscribe,syncNow} from "../lib/team.js";
-import {useSyncExternalStore} from "react";
+import {isTeam,messages,snapshot as teamSnapshot,startTeam,syncNow} from "../lib/team.js";
 
 import {useState,useRef,useEffect,useLayoutEffect} from "react";
 import {
   Upload,Download,Plus,Minus,ChevronDown,CalendarDays,Check,
   Settings,GripVertical,Ellipsis,Maximize2,Minimize2,CircleCheck,LoaderCircle,FileSpreadsheet,
-  X,Trash2,SquarePen,Paperclip,
+  X,Trash2,SquarePen,
   Snowflake,ChevronRight,ArrowUp,ArrowDown,Mail,Copy,AlertCircle,Search,PanelTop,BookOpen
 } from "lucide-react";
 import {cleanPortion,normalizePortions} from "../lib/portions.js";
@@ -24,7 +24,7 @@ import {loadSettings} from "../lib/stationery.js";
 import initial from "./example.js";
 import {defaultTheme,openMenu} from "../lib/season.js";
 import {renderMenu} from "../lib/menu-render.js";
-import {makeFiles,makeDraft,jpgName,menuMessage} from "../lib/exports.js";
+import {makeFiles,makeDraft,jpgName} from "../lib/exports.js";
 
 const labels={breakfast:"Завтрак",lunch:"Обед"};
 const themes={regular:"Обычное",holiday:"Новогоднее"};
@@ -333,41 +333,36 @@ function FixDish({check,save,close}){
     </form>
   </Dialog>
 }
-function Output({info,mode,model,close,notify,locate,team}){
-  const send=mode==="send";
+async function renderFiles(model,info,types){
+  const issue=validation(model,types);
+  if(issue)throw Error(issue);
+  const pages=[];
+  for(const type of types){
+    const page=await renderMenu(model.menus[type],type,model.date,model.theme,3,info);
+    if(page.issues.length)throw Error(labels[type]+". "+page.issues[0]);
+    pages.push(page);
+  }
+  return makeFiles(pages,"jpg",model.date);
+}
+
+function Output({info,model,close,notify,locate}){
   const meals=Object.keys(labels).filter(k=>model.menus[k]);
   const [chosen,setChosen]=useState(meals);
   const format="jpg";
   const [busy,setBusy]=useState(false);
   const [problem,setProblem]=useState("");
-  const message=send&&model.date?menuMessage(model.date):null;
   const [jpg,setJpg]=useState(null);
   const [requested,setRequested]=useState([]);
   const types=meals.filter(k=>chosen.includes(k));
   const issueType=types.find(k=>issuesFor(model.menus[k]).length);
   const warning=types.length?validation(model,types):"";
-  async function prepare(){
-    const pages=[];
-    for(const type of types){
-      const page=await renderMenu(model.menus[type],type,model.date,model.theme,3,info);
-      if(page.issues.length)throw Error(labels[type]+". "+page.issues[0]);
-      pages.push(page);
-    }
-    return makeFiles(pages,format,model.date);
-
-  }
-  if(send&&isTeam)return <PrintMail Dialog={Dialog} model={model} close={close} prepare={prepare} team={team}
-    download={download} warning={warning||(!types.length?"Выберите меню.":"")} locate={()=>{close();locate(issueType||types[0])}}/>;
-  async function start(draft=false){
+  async function start(){
     if(busy||!types.length||warning)return;
     setBusy(true);setProblem("");
     try{
-      const files=await prepare();
+      const files=await renderFiles(model,info,types);
       if(!model.example)record("Выгрузка",{date:model.date,meal:types.map(k=>labels[k]).join(", "),message:"Подготовлено · "+format.toUpperCase(),theme:model.theme});
-      if(draft){
-        download(await makeDraft(files,model.date));
-        notify("Откройте скачанное письмо в почтовой программе и нажмите «Отправить».");
-      }else if(files.length>1){
+      if(files.length>1){
         files.forEach(download);
         setJpg(files);
         return;
@@ -379,17 +374,10 @@ function Output({info,mode,model,close,notify,locate,team}){
     }catch(e){setProblem(errorMessage(e))}
     finally{setBusy(false)}
   }
-  return <Dialog busy={busy} title={send?"Файлы для письма":"Скачать меню"} close={close}>
+  return <Dialog busy={busy} title="Скачать меню" close={close}>
     {jpg?<div className="form"><p>Если браузер заблокировал загрузку, скачайте недостающий файл отдельно.</p>{jpg.map(f=><button key={f.name} onClick={()=>{download(f);setRequested(prev=>[...new Set([...prev,f.name])])}} className="btn">{requested.includes(f.name)?<CircleCheck className="download-check"/>:<Download/>}{f.name}</button>)}<div className="bottom"><button className="btn" onClick={close}>Закрыть</button></div></div>:
     <div className="form">
-      {message&&<div className="mail-brief">
-        <div className="address"><Mail/>{message.to}</div>
-        <strong>{message.subject}</strong>
-        <p>{message.body.trim()}</p>
-        <a href={message.href}>Открыть почту ещё раз</a>
-      </div>}
-      {send?<p className="muted">Прикрепите JPG вручную или откройте письмо .eml с готовыми вложениями.</p>:
-        <div className="muted">{displayDate(model.date)} · {themes[model.theme]} оформление</div>}
+      <div className="muted">{displayDate(model.date)} · {themes[model.theme]} оформление</div>
       <fieldset disabled={busy} className="export-meals"><legend>Файлы JPG</legend>
         {meals.map(k=><label className="option" key={k}>
           <input type="checkbox" checked={chosen.includes(k)} onChange={e=>setChosen(e.target.checked?[...chosen,k]:chosen.filter(n=>n!==k))}/>
@@ -400,9 +388,8 @@ function Output({info,mode,model,close,notify,locate,team}){
       {warning?<div className="error" role="alert">{warning} <button className="link" onClick={()=>{close();locate(issueType||types[0])}}>Исправить</button></div>:problem&&<p className="error" role="alert">{problem}</p>}
       <div className="bottom">
         <button className="btn" disabled={busy} onClick={close}>Отмена</button>
-        {send&&<button className="btn" disabled={busy||!chosen.length||!!warning} onClick={()=>start(true)}><Paperclip/>Письмо .eml</button>}
         <button className="btn primary" disabled={busy||!chosen.length||!!warning} onClick={()=>start()}>
-          {busy?<><LoaderCircle className="spinner"/>Подготовка…</>:<><Download/>{send?"Скачать JPG":"Скачать"}</>}
+          {busy?<><LoaderCircle className="spinner"/>Подготовка…</>:<><Download/>Скачать</>}
         </button>
       </div>
     </div>}
@@ -481,7 +468,6 @@ function Preview({info,model,meal,change,onPick,selected}){
   </section>;
 }
 export default function Editor(){
-  const team=useSyncExternalStore(subscribe,teamSnapshot);
   useEffect(startTeam,[]);
   const [info,setInfo]=useState(loadSettings);
   const [model,setModel]=useState(()=>openMenu(initial));
@@ -707,9 +693,31 @@ export default function Editor(){
     uploadTheme.current=null;
     setModel(openMenu(initial));setMeal("breakfast");setWelcome(true);setModal(null);setFlash("");
   }
-  function openMail(){
-    setModal({kind:"send"});
-    if(!isTeam&&model.date)window.location.href=menuMessage(model.date).href;
+  const direct=isTeam&&configured;
+  const [mailBusy,setMailBusy]=useState(false);
+  const sending=useRef(false);
+  const mailFiles=()=>renderFiles(model,info,Object.keys(labels).filter(k=>model.menus[k]));
+  async function downloadDraft(settings){
+    const files=await mailFiles();
+    download(await makeDraft(files,model.date,settings.signature,settings.template));
+  }
+  async function openMail(){
+    if(sending.current||reading||model.example)return;
+    sending.current=true;setMailBusy(true);
+    try{
+      const settings=readMail();
+      if(!direct){
+        await downloadDraft(settings);
+        notify("Письмо с JPG скачано. Отправка с сайта пока не подключена.","warn");
+        return;
+      }
+      if(teamSnapshot().phase!=="ready")throw Error("Нет подключения к архиву. Скачайте письмо в настройках.");
+      const files=await mailFiles();
+      if(teamSnapshot().phase!=="ready")throw Error("Нет подключения к архиву.");
+      await submitPrint(model.date,files,settings);
+      notify("Письмо принято к отправке на press@fcpsr.ru");
+    }catch(error){notify(errorMessage(error),"warn")}
+    finally{sending.current=false;setMailBusy(false)}
   }
   const close=()=>setModal(null);
   const choose=key=>{setFind("");setMeal(key);setCollapsed([]);scroll.current.scrollTop=0};
@@ -746,16 +754,20 @@ export default function Editor(){
       <div className="actions">
         <input type="file" ref={upload} hidden accept=".xlsx" onChange={e=>{importFile(e.target.files[0]);e.target.value=""}}/>
         <Dropdown label="Настройки" className="btn settings-trigger" disabled={reading} align={welcome?"right":"left"}
-          title={isTeam?"Архив всех блюд · "+messages[team.phase]:"Настройки"} options={[
+          title="Настройки" options={[
             {label:isTeam?"Архив всех блюд":"Личный словарь",icon:<BookOpen/>,action:openDictionary},
-            {label:"Макет",icon:<PanelTop/>,action:()=>setModal({kind:"settings"})}
+            {label:"Макет",icon:<PanelTop/>,action:()=>setModal({kind:"settings"})},
+            {label:"Письмо",icon:<Mail/>,action:()=>setModal({kind:"mailSettings"})}
           ]}>
-          <Settings/>Настройки{isTeam&&team.phase!=="ready"&&<i className={"team-light "+team.phase} aria-label={messages[team.phase]}/>}<ChevronDown/>
+          <Settings/>Настройки<ChevronDown/>
         </Dropdown>
         {!welcome&&<>
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
         <span className="rule"/>
-        <button className="btn" disabled={model.example||reading} title={model.example?"Для письма загрузите свой Excel":isTeam?"Отправить готовые JPG на press@fcpsr.ru":"Открыть почту по умолчанию. JPG прикрепляются вручную"} onClick={openMail}><Mail/>Отправить письмо</button>
+        <button className="btn" disabled={model.example||reading||mailBusy} aria-busy={mailBusy}
+          title={direct?"Отправить JPG на press@fcpsr.ru":"Почта кафе не подключена. Скачать письмо с JPG"} onClick={openMail}>
+          {mailBusy?<LoaderCircle className="spinner"/>:<Mail/>}{direct?"Отправить письмо":"Скачать письмо"}
+        </button>
         <button className="btn primary" disabled={reading} onClick={()=>setModal({kind:"download"})}><Download/>Скачать</button>
         </>}
       </div>
@@ -859,7 +871,9 @@ export default function Editor(){
     {modal?.kind==="settings"&&<MenuSettings Dialog={Dialog} value={info} initialMeal={meal} theme={model.theme} date={model.date} close={close} save={next=>{setInfo(next);close();notify("Макет обновлён")}}/>}
     {modal?.kind==="fixDish"&&<FixDish check={modal.check} save={confirmDish} close={close}/>}
     {modal?.kind==="item"&&<EntryEditor params={modal} meal={meal} model={model} info={info} menus={menu} close={close} save={saveItem}/>}
-    {["download","send"].includes(modal?.kind)&&<Output info={info} team={team} mode={modal.kind} model={model} active={meal} close={close} notify={notify} locate={locate}/>}
+    {modal?.kind==="download"&&<Output info={info} model={model} close={close} notify={notify} locate={locate}/>}
+    {modal?.kind==="mailSettings"&&<MailSettings Dialog={Dialog} close={close} notify={notify} direct={direct}
+      date={welcome?null:model.date} onDraft={welcome||model.example?null:downloadDraft}/>}
     {modal?.kind==="forget"&&<Dialog title="Удалить черновик?" close={close}>
       <p>Все правки меню за {displayDate(model.date)} будут удалены из этого браузера. Исходный Excel и скачанные файлы останутся на компьютере.</p>
       <div className="bottom"><button className="btn" onClick={close}>Отмена</button><button className="btn primary" onClick={forget}>Удалить черновик</button></div>
