@@ -9,9 +9,7 @@
 .back-draft{font-size:.91rem;color:#b03c0f;margin-left:auto}
 .back-draft:hover{text-decoration:underline}
 .back-draft{margin:0 8px 0 auto;min-height:32px;gap:5px}
-.back-draft svg{width:15px;height:15px}
 .status .versions{min-width:0;max-width:65%;color:var(--ink);padding:4px 6px;border-radius:6px;background:#f6f6f7;margin-right:auto}
 .status .versions+button{margin-left:6px}
 @media(max-height:720px){.menu-calendar .calendar-days{height:232px}}
-.return-arrow{transform:rotate(-90deg)}
 .calendar-progress{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;background:#ffffffbf;z-index:100;font-weight:500}

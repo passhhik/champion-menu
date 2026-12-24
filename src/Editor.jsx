@@ -672,6 +672,11 @@ export default function Editor(){
         "Не удалось открыть меню. Текущее меню не изменилось.","warn");
     }finally{setSwitching(false)}
   }
+  function chooseVersion(value){
+    if(value==="draft")return navigate(returnToDraft);
+    const version=versions.find(row=>row.id===Number(value));
+    if(version)navigate(()=>loadSaved(model.date,null,version));
+  }
   function returnToDraft(){
     const source=original.current;
     try{localStorage.removeItem(editingKey)}catch{notify("Не удалось закрыть локальную копию.","warn");return}
@@ -795,7 +800,6 @@ export default function Editor(){
           <div className="edit-title">
             <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} busy={reading} onSaved={onSaved}
               onChange={setMenuDate}/>
-            {model.archived&&original.current&&<button className="back-draft" onClick={()=>navigate(returnToDraft)}><ArrowUp className="return-arrow"/>К черновику</button>}
             <div className="editor-search">
               <IconButton title="Поиск по блюдам (Ctrl / ⌘ + F)" onClick={()=>{setSearching(!searching);setFind("");requestAnimationFrame(()=>searchRef.current?.focus())}}><Search/></IconButton>
             </div>
@@ -878,9 +882,10 @@ export default function Editor(){
         </div>
         <div className="status">
           {model.archived?<><CalendarDays className="source-icon"/>
-            {versions.length>1?<select className="versions" aria-label="Версия меню" value={menu.version}
-              onChange={e=>{const v=versions.find(r=>r.id===Number(e.target.value));if(v)navigate(()=>loadSaved(model.date,null,v))}}>
+            {(versions.length>1||original.current)?<select className="versions" aria-label="Версия меню" value={menu.version}
+              onChange={e=>chooseVersion(e.target.value)}>
               {versions.map(v=><option key={v.id} value={v.id}>{v.stage==="import"?"Из Excel":"Готовое"} · {new Date(v.at).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</option>)}
+              {original.current&&<option value="draft">Черновик · {displayDate(original.current.model.date)}</option>}
             </select>:<span className="source-name">{model.dirty?"Локальная копия":versions[0]?.stage==="import"?"Из Excel":"Сохранённое меню"}</span>}
             {model.dirty&&<button className="back-draft" onClick={saveCurrent}>Сохранить для всех</button>}
           </>:<><FileSpreadsheet className="source-icon"/><span className="source-name" title={model.filename}>{model.filename}</span></>}
