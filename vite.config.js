@@ -19,4 +19,4 @@ function offline(){
 }
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-export default defineConfig({plugins: [react(),release(),offline()], base:'./', build: {outDir: 'docs', emptyOutDir:true, rolldownOptions: {input: {index:'index.html',archive:'archive.html'}}}});
+export default defineConfig({plugins: [react(),release(),offline()], base:'./', build: {outDir: 'docs', emptyOutDir:true, rolldownOptions: {input: {index:'index.html',archive:'archive.html',demo:'demo.html'}}}});

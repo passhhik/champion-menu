@@ -1,0 +1,9 @@
+.demo .view-mode{display:flex;align-items:center;gap:5px;margin-top:4px;color:#b03d13;font-size:.85rem}
+.demo .view-mode svg{width:15px;height:15px}
+.demo .date:hover{background:none}
+.demo .dish{width:100%;text-align:left;gap:0;font-weight:400;white-space:normal;scroll-margin:14px}
+.demo .dish[aria-pressed=true]{background:var(--tint);border-radius:6px}
+.demo .dish-name{font-size:1.0625rem;line-height:1.32}
+.demo .sub-input{display:block}
+.demo .amount{text-align:right;padding:2px 7px;font-variant-numeric:tabular-nums}
+.demo .section-head button:disabled{opacity:1}
