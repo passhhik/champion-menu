@@ -795,7 +795,7 @@ export default function Editor(){
           <div className="edit-title">
             <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} busy={reading} onSaved={onSaved}
               onChange={setMenuDate}/>
-            {model.archived&&<button className="back-draft" onClick={()=>navigate(returnToDraft)}><ArrowUp className="return-arrow"/>{original.current?"К черновику":"К началу"}</button>}
+            {model.archived&&original.current&&<button className="back-draft" onClick={()=>navigate(returnToDraft)}><ArrowUp className="return-arrow"/>К черновику</button>}
             <div className="editor-search">
               <IconButton title="Поиск по блюдам (Ctrl / ⌘ + F)" onClick={()=>{setSearching(!searching);setFind("");requestAnimationFrame(()=>searchRef.current?.focus())}}><Search/></IconButton>
             </div>
