@@ -204,7 +204,7 @@ dialog::backdrop{background:#191c253b;backdrop-filter:blur(3px)}
 
 /* Старт и проверка данных */
 .welcome{display:grid;grid-template-columns:46% 54%;min-height:0;flex:1}
-.intro,.showcase,.upload-card,.samples,.xlsx,.intro-themes,.search,.comparison,.issue-banner{display:flex;align-items:center;justify-content:center}
+.intro,.showcase,.upload-card,.samples,.xlsx,.intro-themes,.search,.issue-banner{display:flex;align-items:center;justify-content:center}
 .intro{padding:30px clamp(32px,5vw,96px);overflow:auto}
 .intro-inner{width:100%;max-width:465px;margin:auto;position:relative}
 .intro h2{font-size:clamp(38px,3.45vw,56px);letter-spacing:-.02em;line-height:1.1;font-weight:600}
@@ -235,11 +235,6 @@ dialog::backdrop{background:#191c253b;backdrop-filter:blur(3px)}
 .samples canvas{position:absolute;width:clamp(200px,min(28.5vw,38.5vh),590px);height:auto;box-shadow:0 1px 3px #181e2714,0 11px 34px #1d243622,0 26px 55px #131b2a0d}
 .samples canvas:first-child{transform:translate(-29%,-4%) rotate(-9deg)}
 .samples canvas:last-child{transform:translate(27%,6%) rotate(6deg)}
-.comparison{margin:22px 0 14px;align-items:stretch;gap:10px}
-.comparison>div{flex:1;padding:12px;border-radius:10px;background:#f5f6f7;color:#676a71;font-size:.9375rem}
-.comparison>div:last-child{background:#fff2e8}
-.summary{color:var(--ink);margin-top:9px;display:grid;gap:6px;font-size:1rem}
-.summary span{font-size:.875rem;white-space:pre-wrap}
 .search,.issue-banner{flex:none;padding:7px var(--gutter);gap:12px;width:100%;border-bottom:1px solid #ebedf1;justify-content:start;font-size:.9375rem;min-height:46px}
 .search input{flex:1;outline:none}
 .search:focus-within{box-shadow:0 1px var(--accent)}

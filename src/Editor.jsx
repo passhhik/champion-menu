@@ -1,3 +1,4 @@
+import {acceptUpload,swapUpload} from "../lib/upload-versions.js";
 import {Preview,ThemeSwitch,IconButton,labels,displayDate,errorMessage} from "./Preview.jsx";
 import LeaveMenu from "./ArchiveDialog.jsx";
 import {saveArchive,archiveProblem,openDay,versionsOf,readPage,listArchive} from "../lib/menu-archive.js";
@@ -297,12 +298,6 @@ function issuesFor(menu) {
   return problems;
 }
 
-function Summary({model}){
-  return <div className="summary"><strong>{displayDate(model.date)}</strong>
-    <span>{Object.keys(labels).filter(k=>model.menus[k]).map(k=>labels[k]+" · "+count(model.menus[k])).join("     ")}</span>
-  </div>
-}
-
 // A separate, authenticated delivery service can be connected without embedding secrets in the page.
 function FixDish({check,save,close}){
   const [title,setTitle]=useState(check.item.title);
@@ -447,12 +442,18 @@ export default function Editor(){
   const problems=issuesFor(menu);
   const checks=checksFor(menu);
   const notify=(message,kind="ok")=>{clearTimeout(lastFlash.current);setFlash({message,kind});lastFlash.current=setTimeout(()=>setFlash(""),4400)};
-  function saveDraft(){
-    if(model.example)return;
+  const closeArchive=useRef(false);
+  function saveDraft(){writeDraft(model)}
+  function writeDraft(value){
+    if(value.example)return;
     try{
       const time=new Date();
-      localStorage.setItem(model.archived?editingKey:storageKey,JSON.stringify({...model,savedAt:time.toISOString()}));
-      lastWritten.current=model;
+      localStorage.setItem(value.archived?editingKey:storageKey,JSON.stringify({...value,savedAt:time.toISOString()}));
+      if(closeArchive.current&&!value.archived){
+        localStorage.removeItem(editingKey);
+        closeArchive.current=false;
+      }
+      lastWritten.current=value;
       setSavedTime(time.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}));
       setStorage("saved");
     }catch{setStorage("failed")}
@@ -590,15 +591,23 @@ export default function Editor(){
     snapshot(next);
     if(!model.date&&!model.archived)storeImport(next);
   }
-  function accept(next){
-    logMenu(next,issuesFor);
-    storeImport(next);
-    if(model.archived){localStorage.removeItem(editingKey);original.current=null;setModel(next);past.current=[];future.current=[]}
+  function accept(parsed){
+    const next=acceptUpload(parsed,model,meal,original.current);
+    // Write the workbook and its recovery copy together, after a successful parse.
+    if(model.archived)closeArchive.current=true;
+    writeDraft(next);
+    logMenu(parsed,issuesFor);
+    storeImport(parsed);
+    if(model.archived){original.current=null;setModel(next);past.current=[];future.current=[]}
     else if(!model.example)snapshot(next);else{setModel(next);past.current=[];future.current=[]}
     setWelcome(false);setFind("");setSearching(false);setMeal(next.menus.breakfast?"breakfast":"lunch");
     setCollapsed([]);setModal(null);if(scroll.current)scroll.current.scrollTop=0;
     const total=Object.values(next.menus).reduce((n,m)=>n+count(m),0);
     const warnings=Object.values(next.menus).some(m=>m.warnings.length||issuesFor(m).length);
+    if(lastWritten.current!==next){
+      notify("Не удалось сохранить меню на устройстве. До повтора сохранения не закрывайте вкладку.","warn");
+      return;
+    }
     notify("Загружено "+total+" "+(total%10===1&&total%100!==11?"блюдо":total%10>=2&&total%10<=4&&(total%100<12||total%100>14)?"блюда":"блюд")+(warnings?". Проверьте выделенные позиции.":""),warnings?"warn":"ok");
   }
   function chooseTheme(theme){
@@ -625,8 +634,7 @@ export default function Editor(){
         m.warnings.push("Архив всех блюд не синхронизирован. Использованы доступные на устройстве правила.");
       if(!user)for(const m of Object.values(parsed.menus))m.warnings.push("Личный словарь недоступен. Использованы встроенные правила.");
       const next=normalizePortions({...parsed,theme:uploadTheme.current??defaultTheme(),filename:f.name,example:false});
-      if(!model.example)setModal({kind:"replace",next});
-      else accept(next);
+      accept(next);
     }catch(e){record("Ошибка загрузки",{message:errorMessage(e)});setModal({kind:"error",message:errorMessage(e)})}
     finally{setReading(false)}
   }
@@ -671,6 +679,19 @@ export default function Editor(){
       notify(e.message==="draft"?"Не удалось сохранить черновик. Меню осталось открытым.":
         "Не удалось открыть меню. Текущее меню не изменилось.","warn");
     }finally{setSwitching(false)}
+  }
+  function selectLocalVersion(value){
+    if(reading||switching||value==="active")return;
+    const selected=swapUpload(model,meal,Number(value));
+    if(!selected)return;
+    flushWord();
+    if(selected.model.archived){
+      if(lastWritten.current!==model)saveDraft();
+      if(lastWritten.current!==model){notify("Сначала сохраните текущий черновик на устройстве.","warn");return}
+      original.current={model,meal,past:past.current,future:future.current};
+    }
+    writeDraft(selected.model);
+    display(selected.model,selected.meal);
   }
   function chooseVersion(value){
     if(value==="draft")return navigate(returnToDraft);
@@ -751,7 +772,7 @@ export default function Editor(){
   };
   useEffect(()=>{
     function shortcuts(e){
-      if(modal||switching||welcome||!(e.metaKey||e.ctrlKey)||e.altKey)return;
+      if(modal||switching||reading||welcome||!(e.metaKey||e.ctrlKey)||e.altKey)return;
       if(e.code==="KeyF"){
         e.preventDefault();setSearching(true);requestAnimationFrame(()=>searchRef.current?.select());
       }
@@ -794,7 +815,7 @@ export default function Editor(){
         </>}
       </div>
     </header>
-    {welcome?<Welcome info={info} theme={model.theme} setTheme={chooseTheme} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace" inert={switching}>
+    {welcome?<Welcome info={info} theme={model.theme} setTheme={chooseTheme} open={()=>upload.current.click()} reading={reading}/>:<div className="workspace" inert={switching||reading}>
       <section className="editor" aria-label="Состав меню">
         <div className="edit-head">
           <div className="edit-title">
@@ -888,7 +909,15 @@ export default function Editor(){
               {original.current&&<option value="draft">Черновик · {displayDate(original.current.model.date)}</option>}
             </select>:<span className="source-name">{model.dirty?"Локальная копия":versions[0]?.stage==="import"?"Из Excel":"Сохранённое меню"}</span>}
             {model.dirty&&<button className="back-draft" onClick={saveCurrent}>Сохранить для всех</button>}
-          </>:<><FileSpreadsheet className="source-icon"/><span className="source-name" title={model.filename}>{model.filename}</span></>}
+          </>:<><FileSpreadsheet className="source-icon"/>
+            {model.previous?.length?<select aria-label="Версия меню" className="versions" value="active"
+              title={model.filename} onChange={e=>selectLocalVersion(e.target.value)}>
+              <option value="active">{model.filename}</option>
+              {model.previous.map(({model:prior},i)=><option key={i} value={i}>
+                {i===0?"Предыдущая версия":"Черновик"} · {prior.date?displayDate(prior.date):"Без даты"}
+              </option>)}
+            </select>:<span className="source-name" title={model.filename}>{model.filename}</span>}
+          </>}
           <SaveState state={storage} at={savedTime} retry={saveDraft}/>
           {!model.archived&&<IconButton title="Удалить черновик с этого устройства" onClick={()=>setModal({kind:"forget"})}><Trash2/></IconButton>}
         </div>
@@ -906,13 +935,8 @@ export default function Editor(){
     {modal?.kind==="mailSettings"&&<MailSettings Dialog={Dialog} close={close} notify={notify} direct={direct}
       date={welcome?null:model.date} onDraft={welcome||model.example?null:downloadDraft}/>}
     {modal?.kind==="forget"&&<Dialog title="Удалить черновик?" close={close}>
-      <p>Все правки меню за {displayDate(model.date)} будут удалены из этого браузера. Исходный Excel и скачанные файлы останутся на компьютере.</p>
+      <p>{model.previous?.length?"Текущий черновик и его локальные версии будут удалены из этого браузера.":"Все правки меню будут удалены из этого браузера."} Исходный Excel и скачанные файлы останутся на компьютере.</p>
       <div className="bottom"><button className="btn" onClick={close}>Отмена</button><button className="btn primary" onClick={forget}>Удалить черновик</button></div>
-    </Dialog>}
-    {modal?.kind==="replace"&&<Dialog title="Заменить текущее меню?" close={close}>
-      <div className="comparison"><div>Сейчас<Summary model={model}/></div><div>Из Excel<Summary model={modal.next}/></div></div>
-      <p className="helper">Файл «{modal.next.filename}». {model.archived?"Новая книга заменит локальный черновик и закроет выбранную дату. Изменения, не сохранённые для всех, пропадут.":"Текущее меню можно вернуть кнопкой отмены до перезагрузки страницы."}</p>
-      <div className="bottom"><button className="btn" onClick={close}>Отмена</button><button className="btn primary" onClick={()=>accept(modal.next)}>Заменить</button></div>
     </Dialog>}
     {modal?.kind==="error"&&<Dialog title="Не получилось загрузить меню" close={close}><p>{modal.message}</p><div className="bottom"><button className="btn" onClick={close}>Закрыть</button><button className="btn primary" onClick={()=>upload.current.click()}>Выбрать другой файл</button></div></Dialog>}
     {drop&&<div className="dropmask"><div><Upload/>Отпустите файл Excel, чтобы загрузить меню</div></div>}
