@@ -1,6 +1,7 @@
+import {MailPending} from "./MailPending.jsx";
 import {useState,useRef} from "react";
 import {createRoot} from "react-dom/client";
-import {CalendarDays,ChevronDown,ChevronRight,Download,Eye,Mail,Search,Settings,Upload,X} from "lucide-react";
+import {CalendarDays,ChevronDown,ChevronRight,Download,Eye,Search,Settings,Upload,X} from "lucide-react";
 import {Preview,IconButton,labels,displayDate} from "./Preview.jsx";
 import {defaults} from "../lib/stationery.js";
 import {defaultTheme} from "../lib/season.js";
@@ -43,7 +44,7 @@ function Demo(){
         <button className="btn settings-trigger" disabled><Settings/>Настройки<ChevronDown/></button>
         <button className="btn upload" disabled><Upload/>Загрузить Excel</button>
         <span className="rule"/>
-        <button className="btn" disabled><Mail/>Отправить письмо</button>
+        <MailPending/>
         <button className="btn primary" disabled><Download/>Скачать</button>
       </div>
     </header>

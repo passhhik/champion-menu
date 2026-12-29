@@ -44,6 +44,9 @@ main{height:100dvh;min-height:610px;display:flex;flex-direction:column;overflow:
 h1{font-size:.875rem;font-weight:400;color:#6c6f76}
 .actions{margin-left:auto;gap:10px}
 .actions .rule{margin:0 10px}
+.actions .mail-pending:disabled{opacity:1;background:#f6f6f7;border-color:var(--line);color:var(--muted);box-shadow:none;cursor:not-allowed}
+.mail-pending span{display:grid;text-align:left;gap:1px;line-height:1.05}
+.mail-pending small{font-size:.75rem;font-weight:400}
 .btn{border:1px solid #dcdde0;border-radius:10px;min-height:41px;padding:0 17px;background:#fff;box-shadow:0 1px 2px #1d233209}
 .btn:hover:not(:disabled){background:#f8f8f9;border-color:#c8c9cd}
 .primary{background:#eb5923;color:white;border-color:#eb5923;box-shadow:0 1px 2px #ab280713}

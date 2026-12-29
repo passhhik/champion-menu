@@ -1,3 +1,4 @@
+import {MailPending} from "./MailPending.jsx";
 import {acceptUpload,swapUpload} from "../lib/upload-versions.js";
 import {Preview,ThemeSwitch,IconButton,labels,displayDate,errorMessage} from "./Preview.jsx";
 import LeaveMenu from "./ArchiveDialog.jsx";
@@ -743,15 +744,10 @@ export default function Editor(){
     archiveFiles(allMeals);
   }
   async function openMail(){
-    if(sending.current||reading||model.example)return;
+    if(!direct||sending.current||reading||model.example)return;
     sending.current=true;setMailBusy(true);
     try{
       const settings=readMail();
-      if(!direct){
-        await downloadDraft(settings);
-        notify("Черновик скачан. Откройте его в почтовом приложении и нажмите «Отправить».","warn");
-        return;
-      }
       if(teamSnapshot().phase!=="ready")throw Error("Нет подключения к архиву. Скачайте письмо в настройках.");
       const files=await mailFiles();
       if(teamSnapshot().phase!=="ready")throw Error("Нет подключения к архиву.");
@@ -807,10 +803,10 @@ export default function Editor(){
         {!welcome&&<>
         <button className="btn upload" disabled={reading} onClick={()=>upload.current.click()}>{reading?<><LoaderCircle className="spinner"/>Читаю файл…</>:<><Upload/>Загрузить Excel</>}</button>
         <span className="rule"/>
-        <button className="btn" disabled={model.example||reading||mailBusy} aria-busy={mailBusy}
-          title={direct?"Отправить JPG на press@fcpsr.ru":"Скачать черновик с JPG для отправки через почтовое приложение"} onClick={openMail}>
+        {direct?<button className="btn" disabled={model.example||reading||mailBusy} aria-busy={mailBusy}
+          title="Отправить JPG на press@fcpsr.ru" onClick={openMail}>
           {mailBusy?<LoaderCircle className="spinner"/>:<Mail/>}Отправить письмо
-        </button>
+        </button>:<MailPending/>}
         <button className="btn primary" disabled={reading} onClick={()=>setModal({kind:"download"})}><Download/>Скачать</button>
         </>}
       </div>
