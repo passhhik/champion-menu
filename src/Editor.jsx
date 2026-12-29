@@ -706,7 +706,14 @@ export default function Editor(){
     display(source?.model||openMenu(initial),source?.meal||"breakfast");
     past.current=source?.past||[];future.current=source?.future||[];
   }
-  const onSaved=(day,rows)=>!welcome&&!model.date?setMenuDate(day):navigate(()=>loadSaved(day,rows));
+  const onSaved=(day,rows)=>navigate(()=>loadSaved(day,rows));
+  // A shared date always opens the archive. Only offer drafts already held by this editor.
+  const localDays=model.archived?[original.current?.model.date]:(model.previous||[]).map(entry=>entry.model.date);
+  function openLocalDay(day){
+    if(model.archived)return navigate(returnToDraft);
+    const i=model.previous?.findIndex(entry=>entry.model.date===day);
+    if(i>=0)selectLocalVersion(String(i));
+  }
   async function persist(types){
     await saveArchive(model,types,info);
     if(model.archived){
@@ -816,7 +823,7 @@ export default function Editor(){
         <div className="edit-head">
           <div className="edit-title">
             <MenuDate value={model.date} label={displayDate(model.date)} trigger={datePicker} busy={reading} onSaved={onSaved}
-              onChange={setMenuDate}/>
+              onChange={setMenuDate} localDays={localDays.filter(day=>day&&day!==model.date)} onLocal={openLocalDay}/>
             <div className="editor-search">
               <IconButton title="Поиск по блюдам (Ctrl / ⌘ + F)" onClick={()=>{setSearching(!searching);setFind("");requestAnimationFrame(()=>searchRef.current?.focus())}}><Search/></IconButton>
             </div>

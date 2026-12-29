@@ -1,5 +1,5 @@
 import {isTeam} from "../lib/team.js";
-import {listArchive,daysOf,waitForArchive} from "../lib/menu-archive.js";
+import {listArchive,daysOf,waitForArchive,archiveProblem} from "../lib/menu-archive.js";
 import "./archive.css";
 import {useEffect,useId,useLayoutEffect,useRef,useState} from "react";
 import {CalendarDays,CloudOff,LoaderCircle,ChevronDown,ChevronLeft,ChevronRight} from "lucide-react";
@@ -9,14 +9,28 @@ const months="Январь Февраль Март Апрель Май Июнь 
 const weekdays="Пн Вт Ср Чт Пт Сб Вс".split(" ");
 const spoken=new Intl.DateTimeFormat("ru-RU",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
 
-export default function MenuDate({value,label,trigger,onChange,onSaved,browse=false,busy=false}){
+export default function MenuDate({value,label,trigger,onChange,onSaved,localDays=[],onLocal,browse=false,busy=false}){
   const box=useRef(null),active=useRef(null),panelId=useId();
   const [open,setOpen]=useState(false);
   const [byMonth,setByMonth]=useState(false);
   const [cursor,setCursor]=useState(value||todayISO());
   const [index,setIndex]=useState([]);
   const [phase,setPhase]=useState("idle");
-  const dates=daysOf(index);
+  const [pending,setPending]=useState("");
+  const [retry,setRetry]=useState(0);
+  const [problem,setProblem]=useState("");
+  const shared=daysOf(index);
+  const dates=[...new Set([...shared,...localDays])].sort().reverse();
+  const pickingDate=!browse&&!value;
+  const loading=phase==="loading";
+  const local=day=>localDays.includes(day)&&!shared.includes(day);
+  const when=day=>new Date(day+"T00:00:00Z").toLocaleDateString("ru-RU",{timeZone:"UTC",day:"numeric",month:"long"});
+  const monthHasMenus=dates.some(d=>d.startsWith(cursor.slice(0,7)));
+  const onlyCurrent=shared.length===1&&shared[0]===value;
+  const hint=pickingDate?"Укажите дату загруженного меню. Блюда останутся прежними.":
+    !isTeam?"Личный режим. Общий архив доступен по служебной ссылке.":
+    loading?"Загружаем даты…":problem||
+    (!shared.length?"В общем архиве пока нет меню.":!monthHasMenus?"В этом месяце нет сохранённых меню.":onlyCurrent?"В общем архиве есть меню только на "+when(value)+".":"");
   useEffect(()=>{
     if(!open||!isTeam)return;
     let cancelled=false;
@@ -24,9 +38,12 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,browse=fa
       if(cancelled)return;
       setIndex(rows);setPhase("ready");
       if(browse&&rows.length)setCursor(daysOf(rows)[0]);
-    }).catch(()=>{if(!cancelled)setPhase("offline")});
+    }).catch(e=>{
+      if(cancelled)return;
+      setProblem(archiveProblem(e));setPhase("offline");
+    });
     return ()=>{cancelled=true};
-  },[open,browse]);
+  },[open,browse,retry]);
   const today=todayISO();
   const year=cursor.slice(0,4),month=Number(cursor.slice(5,7))-1;
   const heading=byMonth?year:months[month]+" "+year;
@@ -35,6 +52,7 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,browse=fa
   function show(){
     setCursor(clampDay(value||todayISO()));
     setByMonth(false);
+    setPending("");setProblem("");setIndex([]);
     if(isTeam)setPhase("loading");
     setOpen(true);
   }
@@ -43,14 +61,18 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,browse=fa
     trigger.current?.focus({preventScroll:true});
   }
   function choose(day){
-    if(!inRange(day))return;
-    if(phase==="loading")return;
-    if(isTeam&&dates.includes(day)){
-      close();onSaved(day,index);return;
-    }
+    if(!inRange(day)||loading)return;
+    if(pickingDate){close();onChange(day);return}
+    if(shared.includes(day)){close();onSaved(day,index);return}
+    if(local(day)){close();onLocal(day);return}
     if(browse)return;
-    close();
-    if(day!==value)onChange(day);
+    if(day===value){close();return}
+    setCursor(day);
+    setPending(day);
+  }
+  function moveTo(day){
+    setPending("");
+    setCursor(day);
   }
   useEffect(()=>{
     if(!open)return;
@@ -74,12 +96,12 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,browse=fa
     else if(e.key==="PageUp"||e.key==="PageDown")next=addMonths(cursor,(e.key==="PageUp"?-1:1)*(e.shiftKey?12:step));
     else return;
     e.preventDefault();
-    if(inRange(next))setCursor(next);
+    if(inRange(next))moveTo(next);
   }
   function arrow(delta){
     const next=addMonths(cursor,delta*step);
     const name=(delta<0?"Предыдущий ":"Следующий ")+(byMonth?"год":"месяц");
-    return <button type="button" className="icon" aria-label={name} disabled={!inRange(next)} onClick={()=>setCursor(next)}>
+    return <button type="button" className="icon" aria-label={name} disabled={!inRange(next)} onClick={()=>moveTo(next)}>
       {delta<0?<ChevronLeft/>:<ChevronRight/>}
     </button>
   }
@@ -95,7 +117,7 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,browse=fa
     {open&&<div className="menu-calendar" id={panelId} role="dialog" aria-label="Дата меню" aria-busy={phase==="loading"}>
       <div className="calendar-top">
         <button className="calendar-month" type="button" aria-label={(byMonth?"К дням, ":"Выбрать месяц и год, ")+heading}
-          onClick={()=>setByMonth(!byMonth)}>
+          onClick={()=>{setPending("");setByMonth(!byMonth)}}>
           <span aria-live="polite">{heading}</span><ChevronDown className={byMonth?"up":""}/>
         </button>
         {phase==="loading"&&<LoaderCircle className="spinner" aria-label="Загрузка дат"/>}
@@ -106,17 +128,30 @@ export default function MenuDate({value,label,trigger,onChange,onSaved,browse=fa
         {months.map((name,i)=>{
           const day=addMonths(cursor,i-month);
           return <button key={name} data-saved={dates.some(d=>d.startsWith(day.slice(0,7)))||undefined} type="button" ref={i===month?active:null} tabIndex={i===month?0:-1}
-            aria-pressed={day.slice(0,7)===value?.slice(0,7)} onClick={()=>{setCursor(day);setByMonth(false)}}>{name}</button>
+            aria-pressed={day.slice(0,7)===value?.slice(0,7)} onClick={()=>{moveTo(day);setByMonth(false)}}>{name}</button>
         })}
       </div>:<div className="calendar-days" onKeyDown={move}>
         {weekdays.map(d=><span key={d} aria-hidden="true">{d}</span>)}
         {monthDays(cursor).map(day=><button type="button" key={day} ref={day===cursor?active:null}
-          tabIndex={day===cursor?0:-1} disabled={!inRange(day)} aria-disabled={browse&&!dates.includes(day)||undefined} data-saved={dates.includes(day)||undefined}
-          aria-label={spoken.format(new Date(day+"T00:00:00Z"))+(dates.includes(day)?", есть меню":"")}
+          tabIndex={day===cursor?0:-1} disabled={!inRange(day)} aria-disabled={loading||browse&&!dates.includes(day)||undefined}
+          data-saved={dates.includes(day)||undefined} data-pending={pending===day||undefined}
+          aria-label={spoken.format(new Date(day+"T00:00:00Z"))+(local(day)?", меню на устройстве":shared.includes(day)?", есть меню":"")}
           aria-pressed={day===value} aria-current={day===today?"date":undefined} data-day={day}
           className={day.slice(0,7)===cursor.slice(0,7)?"":"adjacent"}
           onClick={()=>choose(day)}>{Number(day.slice(8))}</button>)}
       </div>}
+      <div className="calendar-note" role="status">
+        {pending?<>{problem||(!isTeam?"На устройстве нет меню на "+when(pending)+".":"На "+when(pending)+" меню не сохранено.")}
+          <button type="button" onClick={()=>{close();onChange(pending)}}>Изменить только дату на {when(pending)}</button>
+        </>:<>
+          {hint&&<span>{hint}</span>}
+          {problem&&<button type="button" onClick={()=>{setProblem("");setPhase("loading");setRetry(n=>n+1)}}>Повторить</button>}
+          {!loading&&!pickingDate&&dates.length>0&&(!onlyCurrent||dates.length>1)&&(
+            monthHasMenus||byMonth?<span className="calendar-key">Есть меню{!shared.length||onlyCurrent?" на устройстве":""}</span>:
+              <button type="button" onClick={()=>moveTo(dates[0])}>К меню за {when(dates[0])} {dates[0].slice(0,4)}</button>
+          )}
+        </>}
+      </div>
     </div>}
   </div>
 }
